@@ -7,7 +7,8 @@ export interface OrderItemRow {
   id: string;
   item_name: string;
   variant_label: string | null;
-  diet: "veg" | "nonveg";
+  /** Empty on custom-order lines (migration 0023) */
+  diet: "veg" | "nonveg" | null;
   unit_price: number;
   quantity: number;
   line_total: number;
@@ -19,7 +20,8 @@ export interface OrderRow {
   order_number: number;
   customer_name: string;
   customer_phone: string;
-  order_type: "delivery" | "takeaway" | "dine-in";
+  /** "custom": a free bill from the Custom order form (migration 0023) */
+  order_type: "delivery" | "takeaway" | "dine-in" | "custom";
   delivery_address: string | null;
   notes: string | null;
   status: string;
@@ -44,6 +46,12 @@ export interface OrderRow {
     /** GST tax-invoice number, e.g. "INV/26-27/00001" (financial-year series, only on GST bills) */
     invoice_no?: string;
     invoice_fy?: string;
+    /** When "Generate bill" issued the number (bills on demand, migration 0023) */
+    invoice_at?: string;
+    /** Custom orders (0023): what the bill is for and the free name/value fields */
+    custom?: { category: string; fields: { label: string; value: string }[] };
+    /** Part payments (0023): total received so far (absent = none recorded) */
+    amount_paid?: number;
   } | null;
   created_at: string;
   status_updated_at: string;
@@ -109,7 +117,26 @@ export const ORDER_TYPE_LABEL: Record<OrderRow["order_type"], string> = {
   delivery: "Delivery",
   takeaway: "Takeaway",
   "dine-in": "Dine-in",
+  custom: "Custom",
 };
+
+/** The customer's name, or "No name" when the order was taken without one (stored empty, migration 0024) */
+export const customerLabel = (o: Pick<OrderRow, "customer_name">) => o.customer_name?.trim() || "No name";
+
+/** "Guest House" for a custom order, else Dine-in / Takeaway / Delivery */
+export const orderTypeLabel = (o: Pick<OrderRow, "order_type" | "attributes">) =>
+  o.order_type === "custom" ? (o.attributes?.custom?.category ?? "Custom") : ORDER_TYPE_LABEL[o.order_type];
+
+/**
+ * Received and due. Orders marked paid without recorded amounts (before part payments,
+ * or with "Mark paid") count as paid in full.
+ */
+export function paymentProgress(o: Pick<OrderRow, "total" | "payment_status" | "attributes">) {
+  const total = num(o.total);
+  const recorded = o.attributes?.amount_paid != null ? num(o.attributes.amount_paid) : null;
+  const paid = o.payment_status === "paid" ? Math.max(total, recorded ?? 0) : (recorded ?? 0);
+  return { total, paid, due: Math.max(0, Math.round((total - paid) * 100) / 100), partial: o.payment_status === "unpaid" && paid > 0 };
+}
 
 export const PAYMENT_MODE_LABEL: Record<OrderRow["payment_mode"], string> = {
   cash: "Cash",

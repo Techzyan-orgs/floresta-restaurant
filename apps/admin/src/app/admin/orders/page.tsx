@@ -3,6 +3,9 @@
 import {
   Bike,
   ChefHat,
+  ClipboardList,
+  FileText,
+  Wallet,
   Printer,
   Clock,
   Download,
@@ -34,8 +37,10 @@ import {
   useLoader,
 } from "@/components/admin/ui";
 import {
-  ORDER_TYPE_LABEL,
   PAYMENT_MODE_LABEL,
+  customerLabel,
+  orderTypeLabel,
+  paymentProgress,
   STATUS_ACTION,
   STATUS_LABEL,
   STATUS_TONE,
@@ -52,6 +57,8 @@ import { DietMark } from "@shared/components/ui/DietMark";
 import { downloadCsv, toCsv } from "@/lib/admin/csv";
 import { WhatsAppIcon } from "@shared/components/ui/WhatsAppIcon";
 import { NewOrderModal } from "@/components/admin/NewOrderModal";
+import { CustomOrderModal } from "@/components/admin/CustomOrderModal";
+import { PaymentsModal } from "@/components/admin/PaymentsModal";
 import { Modal } from "@shared/components/ui/Modal";
 import { printBill } from "@/lib/admin/bill";
 import { DateRangePicker } from "@/components/admin/DateRangePicker";
@@ -61,6 +68,9 @@ import {
   type CustomRange,
   type RangePreset,
 } from "@/lib/admin/dateRange";
+
+/** A fresh key per "Mark paid" press (the button is disabled while it runs) */
+const newPayKey = () => `pay_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
 
 /** Counter orders taken without a number store this placeholder */
 const NO_PHONE = "0000000000";
@@ -90,6 +100,7 @@ const TYPE_ICON = {
   delivery: Bike,
   takeaway: ShoppingBag,
   "dine-in": UtensilsCrossed,
+  custom: ClipboardList,
 } as const;
 
 type View = "cards" | "table";
@@ -116,7 +127,7 @@ const itemsSummary = (o: OrderRow) =>
 
 /** Live orders console (Spicy Garden /admin/orders): realtime list, status workflow, payments. */
 export default function OrdersPage() {
-  const { workflow, orderVersion, isManager, refreshCounts } = useAdmin();
+  const { workflow, orderVersion, isManager, refreshCounts, billing } = useAdmin();
   const [truncated, setTruncated] = useState(false);
   const [tab, setTab] = useState<Tab>("active");
   const [range, setRange] = useState<RangePreset>("today");
@@ -135,7 +146,10 @@ export default function OrdersPage() {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [newOpen, setNewOpen] = useState(false);
+  const [customOpen, setCustomOpen] = useState(false);
+  const [paymentsFor, setPaymentsFor] = useState<OrderRow | null>(null);
   const [created, setCreated] = useState<string | null>(null);
+  const [issued, setIssued] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   // Cards (kitchen view) or a compact table (counter / review view), remembered per device
   const [view, setViewState] = useState<View>(() =>
@@ -197,6 +211,9 @@ export default function OrdersPage() {
     (workflow.transitions[o.status] ?? []).includes("cancelled") &&
     (isManager || ["pending", "confirmed"].includes(o.status));
 
+  const canGenerateBill = (o: OrderRow) =>
+    billing.invoiceOnDemand && !o.attributes?.invoice_no && o.status !== "cancelled";
+
   const exportCsv = () => {
     if (!isManager) return;
     const csv = toCsv(
@@ -221,13 +238,16 @@ export default function OrdersPage() {
         "Order entered by",
         "Discount reason",
         "GST invoice No.",
+        "Received",
+        "Due",
+        "Details",
       ],
       (visible ?? []).map((o) => [
         o.order_ref,
         fmtDateTime(o.created_at),
         o.customer_name,
         o.customer_phone,
-        ORDER_TYPE_LABEL[o.order_type],
+        orderTypeLabel(o),
         o.delivery_address,
         itemsSummary(o),
         o.notes,
@@ -243,6 +263,9 @@ export default function OrdersPage() {
         o.attributes?.created_by_name ?? "",
         o.attributes?.discount_reason ?? "",
         o.attributes?.invoice_no ?? "",
+        paymentProgress(o).paid,
+        o.status === "cancelled" ? 0 : paymentProgress(o).due,
+        (o.attributes?.custom?.fields ?? []).map((f) => `${f.label}: ${f.value}`).join("; "),
       ]),
     );
     downloadCsv(
@@ -301,16 +324,76 @@ export default function OrdersPage() {
     }
   }
 
-  async function payAndComplete(order: OrderRow) {
-    setUnpaidCheck(null);
+  // Issues the tax-invoice number (bills on demand, migration 0023)
+  async function generateBill(order: OrderRow) {
     setBusyId(order.id);
     setError(null);
     try {
+      const r = await apiPost<{ invoice_no: string }>("orders/invoice", { orderId: order.id });
+      setIssued(`Tax invoice ${r.invoice_no} issued for order ${order.order_ref}. Print the bill to hand it over.`);
+      await load();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  // With part payments (migration 0023), "paid" is recorded as the amount still due, so the
+  // payment record always adds up; before it, only the status changes.
+  async function markPaid(order: OrderRow, method: OrderRow["payment_mode"], amount: number) {
+    const { due } = paymentProgress(order);
+    if (billing.ready && due > 0) {
+      await apiPost("orders/payments", {
+        orderId: order.id,
+        amount: Math.min(amount, due),
+        method,
+        note: "",
+        idempotency_key: newPayKey(),
+      });
+    } else {
       await apiPost("orders/payment", { orderId: order.id, paymentStatus: "paid" });
+    }
+  }
+
+  // "Mark paid" asks how much was paid and how (part payments allowed), records it,
+  // and completes the order if asked. The order turns paid once the full amount is in.
+  const [payPrompt, setPayPrompt] = useState<{ order: OrderRow; complete: boolean } | null>(null);
+  const [payMode, setPayMode] = useState<OrderRow["payment_mode"]>("cash");
+  const [payAmount, setPayAmount] = useState("");
+  const [payError, setPayError] = useState<string | null>(null);
+  const askPaid = (order: OrderRow, complete = false) => {
+    setPayMode(order.payment_mode);
+    setPayAmount(String(paymentProgress(order).due || num(order.total)));
+    setPayError(null);
+    setPayPrompt({ order, complete });
+  };
+
+  async function confirmPaid() {
+    if (!payPrompt) return;
+    const { order, complete } = payPrompt;
+    const due = paymentProgress(order).due;
+    const amount = Number(payAmount);
+    if (billing.ready) {
+      if (!/^\d+(\.\d{1,2})?$/.test(payAmount.trim()) || !(amount > 0))
+        return setPayError("Enter the amount received.");
+      if (amount > due) return setPayError(`Only ${formatINR(due)} is due.`);
+    }
+    const full = !billing.ready || amount >= due;
+    const method = payMode;
+    setPayPrompt(null);
+    setBusyId(order.id);
+    setError(null);
+    try {
+      await markPaid(order, method, amount);
       setOrders(
         (list) =>
           list?.map((o) =>
-            o.id === order.id ? { ...o, payment_status: "paid" } : o,
+            o.id !== order.id
+              ? o
+              : full
+                ? { ...o, payment_status: "paid", payment_mode: method }
+                : { ...o, attributes: { ...o.attributes, amount_paid: paymentProgress(o).paid + amount } },
           ) ?? null,
       );
     } catch (err) {
@@ -319,7 +402,8 @@ export default function OrdersPage() {
       return;
     }
     setBusyId(null);
-    await setStatus({ ...order, payment_status: "paid" }, "completed");
+    if (complete) await setStatus({ ...order, payment_status: full ? "paid" : order.payment_status, payment_mode: method }, "completed", { confirmedUnpaid: true });
+    else void load();
   }
 
   async function setPayment(
@@ -331,6 +415,7 @@ export default function OrdersPage() {
       !window.confirm(`Mark order ${order.order_ref} as refunded?`)
     )
       return;
+    if (payment === "paid") return askPaid(order);
     setBusyId(order.id);
     setError(null);
     try {
@@ -362,6 +447,18 @@ export default function OrdersPage() {
             >
               <RefreshCw className="size-3.5" aria-hidden /> Refresh
             </button>
+            {isManager && billing.ready && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCreated(null);
+                  setCustomOpen(true);
+                }}
+                className="flex items-center gap-1.5 rounded-xl border border-line-strong bg-surface px-3.5 py-2 text-xs font-bold text-ink transition hover:bg-surface-2"
+              >
+                <ClipboardList className="size-4" aria-hidden /> Custom order
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -385,6 +482,20 @@ export default function OrdersPage() {
         }}
       />
 
+      <CustomOrderModal
+        open={customOpen}
+        onClose={() => setCustomOpen(false)}
+        onCreated={(ref) => {
+          setCreated(ref);
+          void load();
+        }}
+      />
+      <PaymentsModal
+        order={paymentsFor}
+        onClose={() => setPaymentsFor(null)}
+        onChanged={() => void load()}
+      />
+
       <Modal
         open={!!unpaidCheck}
         onClose={() => setUnpaidCheck(null)}
@@ -401,16 +512,22 @@ export default function OrdersPage() {
                 Order {unpaidCheck.order_ref} is still unpaid
               </h2>
               <p className="mt-1 text-sm text-ink-muted">
-                {unpaidCheck.customer_name} ·{" "}
-                {formatINR(num(unpaidCheck.total))} ·{" "}
-                {PAYMENT_MODE_LABEL[unpaidCheck.payment_mode]}. Has the customer
+                {customerLabel(unpaidCheck)} ·{" "}
+                {paymentProgress(unpaidCheck).partial
+                  ? `${formatINR(paymentProgress(unpaidCheck).due)} of ${formatINR(num(unpaidCheck.total))} still due`
+                  : formatINR(num(unpaidCheck.total))}{" "}
+                · {PAYMENT_MODE_LABEL[unpaidCheck.payment_mode]}. Has the customer
                 paid?
               </p>
             </div>
             <div className="flex flex-col gap-2 sm:flex-row-reverse">
               <button
                 type="button"
-                onClick={() => void payAndComplete(unpaidCheck)}
+                onClick={() => {
+                  const o = unpaidCheck;
+                  setUnpaidCheck(null);
+                  askPaid(o, true);
+                }}
                 className="rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-on-brand shadow-card transition hover:bg-brand-hover"
               >
                 Paid: mark paid &amp; complete
@@ -437,10 +554,109 @@ export default function OrdersPage() {
           </div>
         )}
       </Modal>
+      <Modal
+        open={!!payPrompt}
+        onClose={() => setPayPrompt(null)}
+        labelledBy="pay-mode-title"
+        size="lg"
+      >
+        {payPrompt && (
+          <div className="space-y-4">
+            <div>
+              <h2
+                id="pay-mode-title"
+                className="font-display text-lg font-semibold text-ink"
+              >
+                Payment for {payPrompt.order.order_ref}
+              </h2>
+              <p className="mt-1 text-sm text-ink-muted">
+                {customerLabel(payPrompt.order)} · Total{" "}
+                {formatINR(num(payPrompt.order.total))}
+                {paymentProgress(payPrompt.order).paid > 0 &&
+                  ` · ${formatINR(paymentProgress(payPrompt.order).paid)} already received`}
+                {" "}· <strong>{formatINR(paymentProgress(payPrompt.order).due)} due</strong>
+              </p>
+            </div>
+            {billing.ready && (
+              <div>
+                <label htmlFor="pay-prompt-amount" className="mb-1 block text-xs font-semibold text-ink-muted">
+                  How much was paid? (₹)
+                </label>
+                <input
+                  id="pay-prompt-amount"
+                  value={payAmount}
+                  onChange={(e) => {
+                    setPayAmount(e.target.value);
+                    setPayError(null);
+                  }}
+                  inputMode="decimal"
+                  className={inputClass}
+                />
+                <p className="mt-1 text-xs text-ink-subtle">
+                  {Number(payAmount) > 0 && Number(payAmount) < paymentProgress(payPrompt.order).due
+                    ? `Part payment: ${formatINR(Math.round((paymentProgress(payPrompt.order).due - Number(payAmount)) * 100) / 100)} will still be due.`
+                    : "The full amount due. Enter less for a part payment."}
+                </p>
+              </div>
+            )}
+            <p className="text-xs font-semibold text-ink-muted">Paid by</p>
+            <div
+              className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+              role="radiogroup"
+              aria-label="Mode of payment"
+            >
+              {(["cash", "upi", "card", "online"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={payMode === m}
+                  onClick={() => setPayMode(m)}
+                  className={cn(
+                    "rounded-xl px-3 py-2.5 text-sm font-bold transition",
+                    payMode === m
+                      ? "bg-brand text-on-brand shadow-card"
+                      : "border border-line bg-surface text-ink-muted hover:text-ink",
+                  )}
+                >
+                  {PAYMENT_MODE_LABEL[m]}
+                </button>
+              ))}
+            </div>
+            {payError && <Notice tone="error">{payError}</Notice>}
+            <div className="flex flex-col gap-2 sm:flex-row-reverse">
+              <button
+                type="button"
+                onClick={() => void confirmPaid()}
+                className="rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-on-brand shadow-card transition hover:bg-brand-hover"
+              >
+                {billing.ready && Number(payAmount) > 0
+                  ? `Record ${formatINR(Number(payAmount))}`
+                  : "Mark paid"}
+                {payPrompt.complete ? " & complete" : ""} · {PAYMENT_MODE_LABEL[payMode]}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPayPrompt(null)}
+                className="rounded-xl px-4 py-2.5 text-sm font-semibold text-ink-muted transition hover:bg-surface-2 sm:mr-auto"
+              >
+                Go back
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
       {created && (
         <div className="mb-4">
-          <Notice tone="success">
+          <Notice tone="success" onClose={() => setCreated(null)}>
             Order {created} created. It is in the list below.
+          </Notice>
+        </div>
+      )}
+      {issued && (
+        <div className="mb-4">
+          <Notice tone="success" onClose={() => setIssued(null)}>
+            {issued}
           </Notice>
         </div>
       )}
@@ -534,7 +750,9 @@ export default function OrdersPage() {
 
       {error && (
         <div className="mb-4">
-          <Notice tone="error">{error}</Notice>
+          <Notice tone="error" onClose={() => setError(null)}>
+            {error}
+          </Notice>
         </div>
       )}
       {truncated && (
@@ -621,6 +839,14 @@ export default function OrdersPage() {
                       <span className="font-semibold text-ink">
                         {o.order_ref}
                       </span>
+                      {o.attributes?.invoice_no && (
+                        <span
+                          className="mt-0.5 block text-[11px] font-semibold text-ink-muted"
+                          title="GST tax-invoice number"
+                        >
+                          {o.attributes.invoice_no}
+                        </span>
+                      )}
                       {o.source === "pos" && (
                         <span className="mt-0.5 block text-[11px] text-ink-subtle">
                           Counter
@@ -641,7 +867,7 @@ export default function OrdersPage() {
                     </td>
                     <td className="px-3 py-2.5">
                       <span className="block font-medium text-ink">
-                        {o.customer_name}
+                        {customerLabel(o)}
                       </span>
                       {o.customer_phone !== NO_PHONE ? (
                         <a
@@ -665,7 +891,7 @@ export default function OrdersPage() {
                           className="size-3.5 text-ink-muted"
                           aria-hidden
                         />{" "}
-                        {ORDER_TYPE_LABEL[o.order_type]}
+                        {orderTypeLabel(o)}
                         {o.attributes?.table && (
                           <span className="font-semibold">
                             · {o.attributes.table}
@@ -708,8 +934,15 @@ export default function OrdersPage() {
                           PAYMENT_STATUS_TONE[o.payment_status],
                         )}
                       >
-                        {PAYMENT_STATUS_LABEL[o.payment_status]}
+                        {paymentProgress(o).partial
+                          ? "Part paid"
+                          : PAYMENT_STATUS_LABEL[o.payment_status]}
                       </span>
+                      {paymentProgress(o).partial && o.status !== "cancelled" && (
+                        <span className="mt-1 block font-semibold tabular-nums text-warning-ink">
+                          {formatINR(paymentProgress(o).due)} due
+                        </span>
+                      )}
                       {o.payment_status === "unpaid" &&
                         o.status !== "cancelled" && (
                           <button
@@ -718,9 +951,18 @@ export default function OrdersPage() {
                             onClick={() => void setPayment(o, "paid")}
                             className="mt-1 block font-semibold text-success-ink hover:underline disabled:opacity-50"
                           >
-                            Mark paid
+                            {paymentProgress(o).partial ? "Mark rest paid" : "Mark paid"}
                           </button>
                         )}
+                      {billing.ready && (
+                        <button
+                          type="button"
+                          onClick={() => setPaymentsFor(o)}
+                          className="mt-1 block font-semibold text-brand-text hover:underline"
+                        >
+                          Payments
+                        </button>
+                      )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2.5">
                       <span
@@ -748,13 +990,26 @@ export default function OrdersPage() {
                               next[0]}
                           </button>
                         )}
+                        {canGenerateBill(o) && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void generateBill(o)}
+                            title="Generate bill (issues the tax-invoice number)"
+                            aria-label={`Generate bill for ${o.order_ref}`}
+                            className="rounded-lg p-1.5 text-brand-text transition hover:bg-surface-2 disabled:opacity-60"
+                          >
+                            <FileText className="size-4" aria-hidden />
+                          </button>
+                        )}
                         {o.status !== "cancelled" && (
                           <button
                             type="button"
+                            disabled={canGenerateBill(o)}
                             onClick={() => print(o)}
-                            title="Print bill"
+                            title={canGenerateBill(o) ? "Generate the bill first" : "Print bill"}
                             aria-label={`Print bill for ${o.order_ref}`}
-                            className="rounded-lg p-1.5 text-ink-muted transition hover:bg-surface-2 hover:text-ink"
+                            className="rounded-lg p-1.5 text-ink-muted transition hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                           >
                             <Printer className="size-4" aria-hidden />
                           </button>
@@ -847,13 +1102,13 @@ export default function OrdersPage() {
                   </div>
                   <span className="flex items-center gap-1.5 rounded-xl bg-surface-2 px-2.5 py-1 text-xs font-bold text-ink">
                     <TypeIcon className="size-3.5" aria-hidden />{" "}
-                    {ORDER_TYPE_LABEL[o.order_type]}
+                    {orderTypeLabel(o)}
                     {o.attributes?.table && <span>· {o.attributes.table}</span>}
                   </span>
                 </header>
 
                 <div className="mt-3 rounded-xl bg-surface-2/70 p-3 text-sm">
-                  <p className="font-semibold text-ink">{o.customer_name}</p>
+                  <p className={cn("font-semibold", o.customer_name.trim() ? "text-ink" : "italic text-ink-subtle")}>{customerLabel(o)}</p>
                   {o.customer_phone === NO_PHONE ? (
                     <p className="mt-1 text-xs text-ink-subtle">
                       No phone number
@@ -868,7 +1123,7 @@ export default function OrdersPage() {
                         {o.customer_phone}
                       </a>
                       <a
-                        href={`https://wa.me/91${phoneDigits}?text=${encodeURIComponent(`Hi ${o.customer_name}, this is about your order ${o.order_ref}.`)}`}
+                        href={`https://wa.me/91${phoneDigits}?text=${encodeURIComponent(`Hi${o.customer_name.trim() ? ` ${o.customer_name.trim()}` : ""}, this is about your order ${o.order_ref}.`)}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="flex items-center gap-1 font-semibold text-success-ink hover:underline"
@@ -876,6 +1131,16 @@ export default function OrdersPage() {
                         <WhatsAppIcon className="size-3.5" /> WhatsApp
                       </a>
                     </div>
+                  )}
+                  {(o.attributes?.custom?.fields?.length ?? 0) > 0 && (
+                    <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
+                      {o.attributes!.custom!.fields.map((f, i) => (
+                        <div key={i} className="contents">
+                          <dt className="text-ink-subtle">{f.label}</dt>
+                          <dd className="font-semibold text-ink">{f.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
                   )}
                   {o.delivery_address && (
                     <p className="mt-2 flex items-start gap-1.5 text-xs text-ink-muted">
@@ -904,7 +1169,7 @@ export default function OrdersPage() {
                       className="flex items-center justify-between gap-2 py-1.5"
                     >
                       <span className="flex min-w-0 items-center gap-2">
-                        <DietMark diet={it.diet} size="sm" />
+                        {it.diet && <DietMark diet={it.diet} size="sm" />}
                         <span className="truncate text-ink">
                           <strong className="tabular-nums">
                             {it.quantity}×
@@ -948,15 +1213,16 @@ export default function OrdersPage() {
                   {o.attributes?.gst ? (
                     <>
                       <p className="flex justify-between">
-                        <span>CGST {o.attributes.gst.cgst_rate}%</span>
-                        <span className="tabular-nums">
-                          {formatINR(num(o.attributes.gst.cgst))}
+                        <span>
+                          {o.attributes.gst.cgst_rate != null
+                            ? `CGST ${o.attributes.gst.cgst_rate}% + SGST ${o.attributes.gst.sgst_rate}%`
+                            : "CGST + SGST"}
+                          {o.attributes.gst.inclusive ? " (included)" : ""}
                         </span>
-                      </p>
-                      <p className="flex justify-between">
-                        <span>SGST {o.attributes.gst.sgst_rate}%</span>
                         <span className="tabular-nums">
-                          {formatINR(num(o.attributes.gst.sgst))}
+                          {formatINR(
+                            num(o.attributes.gst.cgst) + num(o.attributes.gst.sgst),
+                          )}
                         </span>
                       </p>
                     </>
@@ -997,8 +1263,19 @@ export default function OrdersPage() {
                       ? "Paid"
                       : o.payment_status === "refunded"
                         ? "Refunded"
-                        : "Unpaid"}
+                        : paymentProgress(o).partial
+                          ? `Part paid · ${formatINR(paymentProgress(o).due)} due`
+                          : "Unpaid"}
                   </span>
+                  {billing.ready && (
+                    <button
+                      type="button"
+                      onClick={() => setPaymentsFor(o)}
+                      className="flex items-center gap-1 rounded-lg border border-line px-2 py-1 font-semibold text-ink hover:bg-surface-2"
+                    >
+                      <Wallet className="size-3" aria-hidden /> Payments
+                    </button>
+                  )}
                   {o.source === "pos" && (
                     <span className="flex items-center gap-1 rounded-lg bg-surface-2 px-2 py-1 font-semibold text-ink-muted">
                       <Store className="size-3" aria-hidden /> Counter
@@ -1012,7 +1289,7 @@ export default function OrdersPage() {
                         onClick={() => void setPayment(o, "paid")}
                         className="ml-auto rounded-lg border border-success/40 px-2.5 py-1 font-bold text-success-ink hover:bg-success-soft disabled:opacity-50"
                       >
-                        Mark paid
+                        {paymentProgress(o).partial ? "Mark rest paid" : "Mark paid"}
                       </button>
                     )}
                   {o.payment_status === "paid" && isManager && (
@@ -1046,11 +1323,23 @@ export default function OrdersPage() {
                         {STATUS_ACTION[s] ?? STATUS_LABEL[s] ?? s}
                       </button>
                     ))}
+                    {canGenerateBill(o) && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void generateBill(o)}
+                        className="flex items-center gap-1.5 rounded-xl border border-brand/50 bg-brand-soft px-3 py-2 text-xs font-bold text-brand-soft-ink transition hover:bg-brand hover:text-on-brand disabled:opacity-60"
+                      >
+                        <FileText className="size-3.5" aria-hidden /> Generate bill
+                      </button>
+                    )}
                     {o.status !== "cancelled" && (
                       <button
                         type="button"
+                        disabled={canGenerateBill(o)}
                         onClick={() => print(o)}
-                        className="flex items-center gap-1.5 rounded-xl border border-line-strong px-3 py-2 text-xs font-bold text-ink transition hover:bg-surface-2"
+                        title={canGenerateBill(o) ? "Generate the bill first" : undefined}
+                        className="flex items-center gap-1.5 rounded-xl border border-line-strong px-3 py-2 text-xs font-bold text-ink transition hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                       >
                         <Printer className="size-3.5" aria-hidden /> Print bill
                       </button>

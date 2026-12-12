@@ -62,7 +62,7 @@ export function NewOrderModal({ open, onClose, onCreated }: { open: boolean; onC
 }
 
 function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: (ref: string) => void }) {
-  const { isManager, branch } = useAdmin();
+  const { isManager, branch, billing } = useAdmin();
 
   // Menu
   const [items, setItems] = useState<MenuItemRow[] | null>(null);
@@ -165,6 +165,7 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
     charges: charges.map((c) => ({ type: c.type, label: c.label, amount: Number(c.amount) || 0 })),
     gst,
     cafeTax: tax,
+    gstInclusive: billing.gstInclusive,
   });
   const taxAmt = totals.tax;
   const total = totals.total;
@@ -377,7 +378,7 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
               )}
               <label className="block text-xs font-semibold text-ink-muted">
                 Customer name
-                <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder={type === "dine-in" && table ? `${table} guest` : "Walk-in guest"} className={cn(inputClass, "mt-1")} />
+                <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Optional" className={cn(inputClass, "mt-1")} />
               </label>
               <label className="block text-xs font-semibold text-ink-muted">
                 Phone {type !== "delivery" && <span className="font-normal text-ink-subtle">(optional)</span>}
@@ -420,8 +421,10 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
               </div>
             </div>
 
+            {/* The payment mode is asked only when the bill is paid now; otherwise when it is marked paid */}
+            {paid && (
             <div>
-              <p className="mb-1.5 text-xs font-semibold text-ink-muted">{paid ? "Paid by" : "Will pay by"}</p>
+              <p className="mb-1.5 text-xs font-semibold text-ink-muted">Paid by</p>
               <div className="grid grid-cols-3 gap-1 rounded-xl border border-line bg-surface p-1">
                 {PAY_MODES.map((m) => (
                   <button key={m.id} type="button" aria-pressed={payMode === m.id} onClick={() => setPayMode(m.id)} className={seg(payMode === m.id)}>
@@ -430,6 +433,7 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
                 ))}
               </div>
             </div>
+            )}
 
             {canDiscount ? (
               <div>
@@ -527,14 +531,23 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
               )}
             </div>
 
-            {/* GST */}
+            {/* GST: with tax-inclusive prices the bill gets its GST lines on "Generate bill" (or here), the total never changes */}
+            {billing.gstInclusive && billing.invoiceOnDemand ? (
+              <p className="rounded-xl border border-line bg-surface p-2.5 text-xs text-ink-subtle">
+                <span className="block font-semibold text-ink">Prices include GST</span>
+                Press <strong>Generate bill</strong> on the order to issue the tax invoice (CGST 2.5% + SGST 2.5% shown inside the total).
+              </p>
+            ) : (
             <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-surface p-2.5">
               <input type="checkbox" checked={gst} onChange={(e) => setGst(e.target.checked)} className="mt-0.5 size-4 accent-[var(--color-brand)]" />
               <span className="text-xs">
-                <span className="block font-semibold text-ink">Add GST to this bill</span>
-                <span className="text-ink-subtle">CGST 2.5% + SGST 2.5%, shown on the printed bill</span>
+                <span className="block font-semibold text-ink">{billing.gstInclusive ? "Show GST on this bill" : "Add GST to this bill"}</span>
+                <span className="text-ink-subtle">
+                  {billing.gstInclusive ? "CGST 2.5% + SGST 2.5%, included in the prices (the total stays the same)" : "CGST 2.5% + SGST 2.5%, shown on the printed bill"}
+                </span>
               </span>
             </label>
+            )}
           </div>
 
           {/* Totals + submit */}
@@ -560,12 +573,18 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
               )}
               {gst ? (
                 <>
+                  {billing.gstInclusive && (
+                    <div className="flex justify-between text-ink-muted">
+                      <dt>Taxable value</dt>
+                      <dd className="tabular-nums">{formatINR(totals.taxable)}</dd>
+                    </div>
+                  )}
                   <div className="flex justify-between text-ink-muted">
-                    <dt>CGST 2.5%</dt>
+                    <dt>CGST 2.5%{billing.gstInclusive ? " (incl.)" : ""}</dt>
                     <dd className="tabular-nums">{formatINR(totals.cgst)}</dd>
                   </div>
                   <div className="flex justify-between text-ink-muted">
-                    <dt>SGST 2.5%</dt>
+                    <dt>SGST 2.5%{billing.gstInclusive ? " (incl.)" : ""}</dt>
                     <dd className="tabular-nums">{formatINR(totals.sgst)}</dd>
                   </div>
                 </>

@@ -38,6 +38,12 @@ export interface AdminContextValue {
   branchSettings: BranchSettingsRow;
   storeSettings: StorefrontSettings;
   workflow: Workflow;
+  /**
+   * Billing settings (owner-only, migration 0023): prices include GST (worked out of the
+   * price, not added), tax-invoice numbers only on "Generate bill", and whether the
+   * database has part payments and custom orders at all (ready).
+   */
+  billing: { gstInclusive: boolean; invoiceOnDemand: boolean; ready: boolean };
   /** The server already had this session locked when the portal loaded */
   startedLocked: boolean;
   reloadBranchSettings: () => Promise<void>;
@@ -87,6 +93,7 @@ interface ContextResponse {
   branch: { id: string; name: string };
   branchSettings: BranchSettingsRow;
   workflow: Workflow;
+  billing?: { gstInclusive: boolean; invoiceOnDemand: boolean; ready: boolean };
   locked: boolean;
   events: EventChannel | null;
 }
@@ -220,6 +227,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
             cafe: c.cafe,
             branch: c.branch,
             workflow: c.workflow,
+            billing: c.billing ?? { gstInclusive: false, invoiceOnDemand: false, ready: false },
             startedLocked: c.locked,
             events: c.events,
           },
@@ -273,7 +281,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       if (!order) return;
       setAlert(order);
       if (document.hidden && "Notification" in window && Notification.permission === "granted") {
-        new Notification(`New order ${order.order_ref}`, { body: `${order.customer_name} · ₹${order.total}`, tag: order.id });
+        new Notification(`New order ${order.order_ref}`, { body: `${order.customer_name?.trim() || "No name"} · ₹${order.total}`, tag: order.id });
       }
     } catch {
       // locked (no customer details while locked) or offline: the chime and badge still tell the kitchen

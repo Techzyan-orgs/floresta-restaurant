@@ -14,12 +14,14 @@ import { sessionClient } from "@/lib/server/supabase";
 export const GET = adminGet({ allowLocked: true }, async ({ db, member, session, branch }) => {
   const id = cafeId();
   const b = await branch();
-  const [cafe, settings, bs, factors, topic] = await Promise.all([
+  const [cafe, settings, bs, factors, topic, billing] = await Promise.all([
     db.from("cafes").select("id, name, timezone").eq("id", id).maybeSingle(),
     db.from("cafe_settings").select("display_name, order_workflow").eq("cafe_id", id).maybeSingle(),
     db.from("branch_settings").select(BRANCH_SETTINGS_COLUMNS).eq("cafe_id", id).eq("branch_id", b.id).maybeSingle(),
     sessionClient(session!.at, session!.rt).then(({ client, error }) => (error ? null : client.auth.mfa.listFactors())),
     eventTopic(db),
+    // Migration 0023; before it the columns don't exist and both stay off
+    db.from("cafe_settings").select("gst_inclusive, invoice_on_demand").eq("cafe_id", id).maybeSingle(),
   ]);
   const c = must(cafe, "cafe");
   const s = must(settings, "cafe settings") as { display_name: string | null; order_workflow: Workflow | null } | null;
@@ -35,6 +37,12 @@ export const GET = adminGet({ allowLocked: true }, async ({ db, member, session,
     branch: b,
     branchSettings,
     workflow: flow?.transitions ? flow : DEFAULT_WORKFLOW,
+    billing: {
+      gstInclusive: !billing.error && billing.data?.gst_inclusive === true,
+      invoiceOnDemand: !billing.error && billing.data?.invoice_on_demand === true,
+      /** Part payments, custom orders and "Generate bill" exist (migration 0023 has run) */
+      ready: !billing.error,
+    },
     locked: session!.lockedAt !== null,
     events: topic,
   };

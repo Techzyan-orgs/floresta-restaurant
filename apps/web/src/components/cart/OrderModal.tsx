@@ -5,6 +5,7 @@ import {
   Bike,
   CheckCircle2,
   Copy,
+  QrCode,
   FileText,
   Hash,
   Loader2,
@@ -28,9 +29,11 @@ import { DietMark } from "@shared/components/ui/DietMark";
 import { Modal } from "@shared/components/ui/Modal";
 import { TURNSTILE_ENABLED, TurnstileWidget, type TurnstileHandle } from "@shared/components/ui/TurnstileWidget";
 import { cn, formatINR } from "@shared/lib/format";
-import { dishPercentOff, estimateAutoDiscount, estimateCouponDiscount, priceAfter, webGstOn, type CouponOffer } from "@/lib/couponEstimate";
+import { dishPercentOff, estimateAutoDiscount, estimateCouponDiscount, priceAfter, webGstIncluded, webGstOn, type CouponOffer } from "@/lib/couponEstimate";
 import { NAME_MAX, NOTES_MAX, STREET_MAX, validateOrderInput, type OrderType } from "@/lib/orderInput";
 import { suggestPairings } from "@/lib/pairings";
+import { UpiQr } from "./UpiQr";
+import { upiPayLink } from "@/lib/upi";
 import { indianMobile } from "@shared/lib/phone";
 import { useMinuteClock } from "@/lib/useMinuteClock";
 import { useCart } from "./CartProvider";
@@ -99,7 +102,9 @@ export function OrderModal({ menu, offer = null }: { menu: MenuItem[]; offer?: C
   const offerDiscount = !coupon.trim() && minute !== null ? estimateAutoDiscount(offer, subtotal, minute * 60_000) : null;
   const afterCoupon = subtotal - (couponDiscount ?? offerDiscount ?? 0);
   const dishPct = minute === null ? null : dishPercentOff(offer, minute * 60_000);
-  const webGst = webGstOn(afterCoupon);
+  // Prices that include GST (migration 0023): the GST is shown inside the total, never added
+  const webGst = store.webGstInclusive ? webGstIncluded(afterCoupon) : webGstOn(afterCoupon);
+  const payable = online && store.webGst && !store.webGstInclusive ? afterCoupon + webGst : afterCoupon;
   const belowMinimum = online && store.minOrder > 0 && subtotal < store.minOrder;
 
   // "Complete your feast": dishes that go with what's in the tray (src/lib/pairings.ts)
@@ -213,7 +218,7 @@ export function OrderModal({ menu, offer = null }: { menu: MenuItem[]; offer?: C
       placed = true;
       const upiLink =
         payment === "upi" && store.upiVpa
-          ? `upi://pay?${new URLSearchParams({ pa: store.upiVpa, pn: site.name, am: String(data.order.total), cu: "INR", tn: `Order ${data.order.ref}` })}`
+          ? upiPayLink({ vpa: store.upiVpa, payee: site.name, amount: data.order.total, note: `Order ${data.order.ref}` })
           : null;
       setSent({
         mode: "online",
@@ -643,7 +648,7 @@ export function OrderModal({ menu, offer = null }: { menu: MenuItem[]; offer?: C
                 Total ({totalItems} {totalItems === 1 ? "dish" : "dishes"})
                 {coupon && online ? (couponDiscount !== null ? " · after coupon" : " · before coupon") : ""}
               </span>
-              <p className="text-lg font-extrabold tabular-nums text-ink">{formatINR(online && store.webGst ? afterCoupon + webGst : afterCoupon)}</p>
+              <p className="text-lg font-extrabold tabular-nums text-ink">{formatINR(payable)}</p>
               {offerDiscount !== null && offerDiscount > 0 && (
                 <span className="block text-[11px] font-semibold text-brand-text">
                   Offer −{formatINR(offerDiscount)} <s className="font-normal text-ink-subtle">{formatINR(subtotal)}</s>
@@ -652,7 +657,7 @@ export function OrderModal({ menu, offer = null }: { menu: MenuItem[]; offer?: C
               {couponDiscount !== null && couponDiscount > 0 && (
                 <span className="block text-[11px] text-ink-subtle">Coupon −{formatINR(couponDiscount)} (confirmed when you order)</span>
               )}
-              {online && store.webGst && <span className="block text-[11px] text-ink-subtle">incl. GST {formatINR(webGst)} (CGST 2.5% + SGST 2.5%)</span>}
+              {online && store.webGst && <span className="block text-[11px] text-ink-subtle">{store.webGstInclusive ? "Prices include" : "incl."} GST {formatINR(webGst)} (CGST 2.5% + SGST 2.5%)</span>}
             </div>
             <button
               type="submit"
@@ -672,6 +677,7 @@ export function OrderModal({ menu, offer = null }: { menu: MenuItem[]; offer?: C
 
 function OnlineSuccess({ sent, upiVpa, onDone }: { sent: Extract<Sent, { mode: "online" }>; upiVpa: string | null; onDone: () => void }) {
   const [copied, setCopied] = useState(false);
+  const [showQr, setShowQr] = useState(false);
   return (
     <div className="flex flex-col items-center overflow-y-auto py-4 text-center">
       <div className="mb-3 flex size-14 items-center justify-center rounded-full bg-success-soft text-success">
@@ -699,7 +705,24 @@ function OnlineSuccess({ sent, upiVpa, onDone }: { sent: Extract<Sent, { mode: "
           >
             Pay {formatINR(sent.total)} with a UPI app
           </a>
-          {/* upi:// links only open on phones; on a computer, pay to the UPI ID from any app */}
+          {/* upi:// links only open on phones; on a computer, scan the QR with a phone or pay to the UPI ID */}
+          <button
+            type="button"
+            onClick={() => setShowQr((v) => !v)}
+            aria-expanded={showQr}
+            aria-controls="upi-qr"
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-success/40 bg-surface px-5 py-2 text-sm font-bold text-success-ink transition hover:bg-success-soft"
+          >
+            <QrCode className="size-4" aria-hidden /> {showQr ? "Hide QR code" : "Generate QR"}
+          </button>
+          {showQr && (
+            <div id="upi-qr" className="flex flex-col items-center gap-1.5 py-1">
+              <UpiQr link={sent.upiLink} label={`UPI QR code to pay ${formatINR(sent.total)} for order ${sent.ref}`} />
+              <p className="text-[11px] text-success-ink/90">
+                Scan with any UPI app. Amount {formatINR(sent.total)} and note &ldquo;Order {sent.ref}&rdquo; are filled in.
+              </p>
+            </div>
+          )}
           <button
             type="button"
             onClick={async () => {

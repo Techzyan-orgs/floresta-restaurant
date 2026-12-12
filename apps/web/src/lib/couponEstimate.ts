@@ -73,3 +73,11 @@ export function estimateCouponDiscount(offer: CouponOffer | null | undefined, co
 export function webGstOn(taxable: number): number {
   return (2 * Math.round(taxable * 2.5)) / 100;
 }
+
+/**
+ * The 5% GST already inside a tax-inclusive amount (CGST = SGST, each rounded to the
+ * paisa), as private.gst_split does (migration 0023). ₹300 → ₹14.28.
+ */
+export function webGstIncluded(amount: number): number {
+  return (2 * Math.round((amount * 500) / 210)) / 100;
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { chargeLabel, counterTotals } from "@/lib/admin/billing";
+import { chargeLabel, counterTotals, customTotals, gstSplit } from "@/lib/admin/billing";
 import { buildBillHtml } from "@/lib/admin/bill";
-import type { OrderRow } from "@/lib/admin/types";
+import { orderTypeLabel, paymentProgress, type OrderRow } from "@/lib/admin/types";
 
 const noTax = { rate: 0, included: true };
 
@@ -76,5 +76,89 @@ describe("buildBillHtml", () => {
     expect(html).not.toContain("CGST");
     expect(html).toContain("PAID · ");
     expect(html).toContain("Prices include applicable taxes.");
+  });
+});
+
+describe("tax-inclusive GST (migration 0023)", () => {
+  it("works 5% out of the price: ₹300 stays ₹300", () => {
+    expect(gstSplit(300, 5, true)).toEqual({ taxable: 285.72, cgst: 7.14, sgst: 7.14, tax: 14.28, gross: 300 });
+  });
+
+  it("adds it on top when prices exclude GST, as before", () => {
+    expect(gstSplit(950, 5, false)).toEqual({ taxable: 950, cgst: 23.75, sgst: 23.75, tax: 47.5, gross: 997.5 });
+  });
+
+  it("counter order with GST shown: the total does not change", () => {
+    const t = counterTotals({ subtotal: 300, discount: 0, charges: [], gst: true, cafeTax: noTax, gstInclusive: true });
+    expect(t).toMatchObject({ taxable: 285.72, cgst: 7.14, tax: 14.28, total: 300 });
+  });
+
+  it("custom order: one GST split per rate, inclusive total is the sum of the lines", () => {
+    const t = customTotals(
+      [
+        { description: "Room", quantity: 2, unitPrice: 2500, gstRate: 12 },
+        { description: "Dinner", quantity: 1, unitPrice: 300, gstRate: 5 },
+      ],
+      true
+    );
+    expect(t.total).toBe(5300);
+    expect(t.rates.map((r) => r.rate)).toEqual([5, 12]);
+    expect(t.rates[1]).toMatchObject({ amount: 5000, cgst: 267.86, sgst: 267.86 });
+  });
+});
+
+describe("payments (migration 0023)", () => {
+  const base = { total: 1000, payment_status: "unpaid" as const, attributes: {} };
+  it("part paid", () => {
+    expect(paymentProgress({ ...base, attributes: { amount_paid: 400 } })).toEqual({ total: 1000, paid: 400, due: 600, partial: true });
+  });
+  it("marked paid without amounts counts as paid in full", () => {
+    expect(paymentProgress({ ...base, payment_status: "paid" })).toMatchObject({ paid: 1000, due: 0, partial: false });
+  });
+});
+
+describe("bill for a custom, tax-inclusive, part-paid order", () => {
+  const custom = {
+    ...order,
+    order_type: "custom",
+    subtotal: 5300,
+    discount_amount: 0,
+    tax_amount: 550,
+    total: 5300,
+    attributes: {
+      custom: { category: "Guest House", fields: [{ label: "Room", value: "102" }] },
+      amount_paid: 1000,
+      gst: {
+        taxable: 4750,
+        cgst: 275,
+        sgst: 275,
+        inclusive: true,
+        rates: [
+          { rate: 5, amount: 300, taxable: 285.72, cgst: 7.14, sgst: 7.14 },
+          { rate: 12, amount: 5000, taxable: 4464.28, cgst: 267.86, sgst: 267.86 },
+        ],
+      },
+    },
+    order_items: [{ id: "r", item_name: "Deluxe room", variant_label: null, diet: null, unit_price: 2500, quantity: 2, line_total: 5000 }],
+  } as OrderRow;
+
+  it("is a plain bill until Generate bill issues a number", () => {
+    const html = buildBillHtml(custom);
+    expect(html).toContain("<b>Bill</b> FL-12");
+    expect(html).not.toContain("Tax invoice No.");
+    expect(html).toContain("Guest House");
+    expect(html).toContain("Room: 102");
+    expect(html).toContain("CGST @ 6% (incl.)");
+    expect(html).toContain("CGST @ 2.5% (incl.)");
+    expect(html).toContain("Balance due");
+    expect(html).toContain("PART PAID");
+    expect(html).toContain("Prices include GST.");
+    expect(orderTypeLabel(custom)).toBe("Guest House");
+  });
+
+  it("shows the tax-invoice number and date once issued", () => {
+    const html = buildBillHtml({ ...custom, attributes: { ...custom.attributes, invoice_no: "INV/26-27/00007", invoice_at: "2026-12-24T15:00:00.000Z" } });
+    expect(html).toContain("Tax invoice No.</b> INV/26-27/00007");
+    expect(html).toContain("Invoice date:");
   });
 });

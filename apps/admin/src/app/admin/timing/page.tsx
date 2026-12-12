@@ -62,7 +62,7 @@ const VPA = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/;
 
 /** Spicy Garden /admin/timing: weekly hours, manual open/close, closure notice, services, payments. */
 export default function TimingPage() {
-  const { branchSettings, storeSettings, reloadBranchSettings, isManager, isOwner, role } = useAdmin();
+  const { branchSettings, storeSettings, reloadBranchSettings, isManager, isOwner, role, billing } = useAdmin();
   // GST on website orders (cafe-wide, owner only; null = migration 0016 not run yet)
   const [webGst, setWebGst] = useState<boolean | null | undefined>(undefined);
   const [gstSaving, setGstSaving] = useState(false);
@@ -85,7 +85,9 @@ export default function TimingPage() {
       const refreshed = await revalidateStorefront(["storefront"]);
       setMessage(
         refreshed
-          ? { tone: "success", text: on ? "GST is now added to website orders." : "Website orders no longer add GST." }
+          ? { tone: "success", text: billing.gstInclusive
+                ? on ? "Website bills now show the GST included in the prices." : "Website bills no longer show GST."
+                : on ? "GST is now added to website orders." : "Website orders no longer add GST." }
           : { tone: "error", text: REFRESH_FAILED }
       );
     } catch (e) {
@@ -344,7 +346,7 @@ export default function TimingPage() {
               icon={<Receipt className="size-4 text-brand-text" aria-hidden />}
               action={
                 webGst !== null && webGst !== undefined ? (
-                  <Toggle checked={webGst} onChange={(v) => void toggleWebGst(v)} label="Add GST to website orders" disabled={role !== "owner" || gstSaving} />
+                  <Toggle checked={webGst} onChange={(v) => void toggleWebGst(v)} label={billing.gstInclusive ? "Show GST on website bills" : "Add GST to website orders"} disabled={role !== "owner" || gstSaving} />
                 ) : undefined
               }
             >
@@ -354,8 +356,20 @@ export default function TimingPage() {
               <p className="text-sm text-ink-muted">Run migration 20261208000016_web_orders_gst.sql in Supabase to switch this on.</p>
             ) : (
               <p className="text-sm text-ink-muted">
-                {webGst ? "On" : "Off"}: website orders {webGst ? "add" : "don't add"} CGST 2.5% + SGST 2.5% on the bill after any coupon. Customers see it in the order
-                tray before ordering, and each GST order gets an invoice number. Counter orders keep their own “Add GST” choice.
+                {billing.gstInclusive ? (
+                  <>
+                    {webGst ? "On" : "Off"}: menu prices <strong>include</strong> GST, so nothing is ever added to the price. When on, website bills show the CGST 2.5% +
+                    SGST 2.5% contained in the total.
+                  </>
+                ) : (
+                  <>
+                    {webGst ? "On" : "Off"}: website orders {webGst ? "add" : "don't add"} CGST 2.5% + SGST 2.5% on the bill after any coupon. Customers see it in the order
+                    tray before ordering. Counter orders keep their own “Add GST” choice.
+                  </>
+                )}{" "}
+                {billing.invoiceOnDemand
+                  ? "Tax-invoice numbers are issued when staff press “Generate bill” on an order."
+                  : "Each GST order gets an invoice number when it is placed."}
                 {role !== "owner" && " Only the owner can change this."}
               </p>
             )}

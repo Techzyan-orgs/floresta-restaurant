@@ -1,7 +1,7 @@
 import { site } from "@shared/config/site";
 import { formatINR } from "@shared/lib/format";
 import type { GstBreakdown, StoredCharge } from "./billing";
-import { ORDER_TYPE_LABEL, PAYMENT_MODE_LABEL, type OrderRow } from "./types";
+import { PAYMENT_MODE_LABEL, orderTypeLabel, paymentProgress, type OrderRow } from "./types";
 
 const esc = (v: unknown) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -21,7 +21,9 @@ const realGstin = (v: string) => /^[0-9]{2}[A-Z0-9]{10}[0-9A-Z]{3}$/.test(v.trim
  * A printable bill sized for an 80 mm thermal receipt printer (72 mm printable band), for one order, as a
  * complete HTML document. Every figure comes from what the database stored on
  * the order; nothing is recalculated here. GST lines appear only when the bill
- * was created with GST (attributes.gst).
+ * carries GST (attributes.gst); it is a tax invoice only once it has a number.
+ * Tax-inclusive bills show the GST inside the total; custom orders show their
+ * fields and one CGST/SGST pair per rate; part payments show received and due.
  */
 export function buildBillHtml(order: OrderRow, opts: { printedAt?: Date } = {}): string {
   const a = (order.attributes ?? {}) as NonNullable<OrderRow["attributes"]>;
@@ -44,22 +46,40 @@ export function buildBillHtml(order: OrderRow, opts: { printedAt?: Date } = {}):
   if (Number(order.discount_amount) > 0) money.push(row(`Discount${a.discount_reason ? ` (${a.discount_reason})` : ""}`, `−${formatINR(Number(order.discount_amount))}`));
   for (const c of charges) money.push(row(c.label, formatINR(Number(c.amount))));
   if (gst) {
+    const incl = gst.inclusive ? " (incl.)" : "";
     money.push(row("Taxable value", formatINR(Number(gst.taxable)), "sep"));
-    money.push(row(`CGST @ ${gst.cgst_rate}%`, formatINR(Number(gst.cgst))));
-    money.push(row(`SGST @ ${gst.sgst_rate}%`, formatINR(Number(gst.sgst))));
+    const perRate = (gst.rates ?? []).filter((r) => Number(r.rate) > 0);
+    if (gst.rates && (perRate.length > 1 || gst.cgst_rate == null)) {
+      for (const r of perRate) {
+        money.push(row(`CGST @ ${Number(r.rate) / 2}%${incl}`, formatINR(Number(r.cgst))));
+        money.push(row(`SGST @ ${Number(r.rate) / 2}%${incl}`, formatINR(Number(r.sgst))));
+      }
+    } else {
+      money.push(row(`CGST @ ${gst.cgst_rate}%${incl}`, formatINR(Number(gst.cgst))));
+      money.push(row(`SGST @ ${gst.sgst_rate}%${incl}`, formatINR(Number(gst.sgst))));
+    }
   } else if (Number(order.tax_amount) > 0) {
     money.push(row("Tax", formatINR(Number(order.tax_amount))));
   }
   money.push(row("Grand total", formatINR(Number(order.total)), "total"));
+  const progress = paymentProgress(order);
+  if (progress.partial) {
+    money.push(row("Received", formatINR(progress.paid)));
+    money.push(row("Balance due", formatINR(progress.due)));
+  }
 
   const paid = order.payment_status === "paid";
+  const custom = order.order_type === "custom" ? a.custom : undefined;
   const meta = [
     gst && a.invoice_no
-      ? `<div><b>Tax invoice No.</b> ${esc(a.invoice_no)}</div><div>Order ${esc(order.order_ref)}</div>`
-      : `<div><b>${gst ? "Tax invoice" : "Bill"}</b> ${esc(order.order_ref)}</div>`,
+      ? `<div><b>Tax invoice No.</b> ${esc(a.invoice_no)}</div>${a.invoice_at ? `<div>Invoice date: ${esc(istDateTime(a.invoice_at))}</div>` : ""}<div>Order ${esc(order.order_ref)}</div>`
+      : `<div><b>Bill</b> ${esc(order.order_ref)}</div>`,
     `<div>${esc(istDateTime(order.created_at))}</div>`,
-    `<div>${esc(ORDER_TYPE_LABEL[order.order_type])}${a.table ? ` · ${esc(a.table)}` : ""}</div>`,
-    order.customer_name ? `<div>Customer: ${esc(order.customer_name)}${order.customer_phone && order.customer_phone !== NO_PHONE ? ` · ${esc(order.customer_phone)}` : ""}</div>` : "",
+    `<div>${esc(orderTypeLabel(order))}${a.table ? ` · ${esc(a.table)}` : ""}</div>`,
+    ...(custom?.fields ?? []).map((f) => `<div>${esc(f.label)}: ${esc(f.value)}</div>`),
+    order.customer_name?.trim() || (order.customer_phone && order.customer_phone !== NO_PHONE)
+      ? `<div>Customer: ${[order.customer_name?.trim(), order.customer_phone && order.customer_phone !== NO_PHONE ? order.customer_phone : ""].filter(Boolean).map(esc).join(" · ")}</div>`
+      : "",
     order.order_type === "delivery" && order.delivery_address ? `<div>Deliver to: ${esc(order.delivery_address)}</div>` : "",
   ].join("");
 
@@ -101,15 +121,15 @@ export function buildBillHtml(order: OrderRow, opts: { printedAt?: Date } = {}):
   <hr>
   ${meta}
   <hr>
-  <table class="items"><colgroup><col><col class="q"><col class="p"><col class="a"></colgroup><thead><tr><th>Item</th><th class="c">Qty</th><th class="r">Rate</th><th class="r">Amt</th></tr></thead><tbody>${itemRows}</tbody></table>
+  <table class="items"><colgroup><col><col class="q"><col class="p"><col class="a"></colgroup><thead><tr><th>${custom ? "Description" : "Item"}</th><th class="c">Qty</th><th class="r">Rate</th><th class="r">Amt</th></tr></thead><tbody>${itemRows}</tbody></table>
   <hr>
   <table><tbody>${money.join("")}</tbody></table>
   <div class="ctr">
-    <span class="stamp">${paid ? `PAID · ${esc(PAYMENT_MODE_LABEL[order.payment_mode])}` : order.payment_status === "refunded" ? "REFUNDED" : "PAYMENT DUE"}</span>
+    <span class="stamp">${paid ? `PAID · ${esc(PAYMENT_MODE_LABEL[order.payment_mode])}` : order.payment_status === "refunded" ? "REFUNDED" : progress.partial ? "PART PAID" : "PAYMENT DUE"}</span>
   </div>
-  ${gst || Number(order.tax_amount) > 0 ? "" : `<div class="ctr small m" style="margin-top:6px">Prices include applicable taxes.</div>`}
+  ${gst?.inclusive ? `<div class="ctr small m" style="margin-top:6px">Prices include GST.</div>` : gst || Number(order.tax_amount) > 0 ? "" : `<div class="ctr small m" style="margin-top:6px">Prices include applicable taxes.</div>`}
   <hr>
-  <div class="ctr">Thank you for dining in the forest!</div>
+  <div class="ctr">${custom ? "Thank you!" : "Thank you for dining in the forest!"}</div>
   <div class="ctr small m">Printed ${esc(istDateTime((opts.printedAt ?? new Date()).toISOString()))}</div>
 </body></html>`;
 }

@@ -22,6 +22,8 @@ export interface StorefrontSettings {
   optinOnline: boolean;
   /** The owner adds GST (CGST 2.5% + SGST 2.5%) to website orders (migration 0016) */
   webGst: boolean;
+  /** Menu prices already include that GST: it is shown inside the total, not added (migration 0023) */
+  webGstInclusive: boolean;
 }
 
 
@@ -75,5 +77,6 @@ export function toStorefrontSettings(row: BranchSettingsRow, onlineOrdering: boo
     bookingsOnline: onlineOrdering,
     optinOnline: onlineOrdering,
     webGst: false,
+    webGstInclusive: false,
   };
 }

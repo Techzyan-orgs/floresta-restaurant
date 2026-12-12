@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, X } from "lucide-react";
 import { useEffect, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@shared/lib/format";
 
@@ -81,7 +81,8 @@ export function Toggle({ checked, onChange, label, disabled, size = "md" }: { ch
   );
 }
 
-export function Notice({ tone, children }: { tone: "success" | "error" | "info"; children: ReactNode }) {
+/** onClose adds a × button that dismisses the message */
+export function Notice({ tone, children, onClose }: { tone: "success" | "error" | "info"; children: ReactNode; onClose?: () => void }) {
   const Icon = tone === "success" ? CheckCircle2 : AlertTriangle;
   return (
     <div
@@ -94,7 +95,12 @@ export function Notice({ tone, children }: { tone: "success" | "error" | "info";
       )}
     >
       <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
-      <div>{children}</div>
+      <div className="min-w-0 flex-1">{children}</div>
+      {onClose && (
+        <button type="button" onClick={onClose} aria-label="Dismiss message" className="-m-1 shrink-0 rounded-lg p-1 opacity-80 transition hover:bg-black/10 hover:opacity-100">
+          <X className="size-4" aria-hidden />
+        </button>
+      )}
     </div>
   );
 }

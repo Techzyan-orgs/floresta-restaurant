@@ -46,6 +46,7 @@ function fallback(): StorefrontSettings {
     bookingsOnline: false,
     optinOnline: false,
     webGst: false,
+    webGstInclusive: false,
   };
 }
 
@@ -74,7 +75,7 @@ export async function getStorefrontSettings(): Promise<StorefrontSettings> {
     ])))!;
     // Only called once migration 0016 exists (calling a missing function fails the whole query)
     const checkout = features?.checkout
-      ? (await withDb((sql) => sql<{ cfg: { gst?: boolean } }[]>`select api.web_checkout_v1() as cfg`))?.[0]?.cfg
+      ? (await withDb((sql) => sql<{ cfg: { gst?: boolean; inclusive?: boolean } }[]>`select api.web_checkout_v1() as cfg`))?.[0]?.cfg
       : undefined;
     if (!row) throw new Error("No branch_settings row for the default branch");
     cacheLife("minutes");
@@ -85,6 +86,7 @@ export async function getStorefrontSettings(): Promise<StorefrontSettings> {
       bookingsOnline: !!features?.bookings,
       optinOnline: !!features?.optin,
       webGst: !!checkout?.gst,
+      webGstInclusive: !!checkout?.gst && !!checkout?.inclusive,
     };
   } catch (err) {
     await databaseReadFailed("storefront", err);

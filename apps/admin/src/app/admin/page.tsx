@@ -85,7 +85,7 @@ export default function AdminOverviewPage() {
                     <li key={o.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
                       <div className="min-w-0">
                         <p className="font-semibold text-ink">
-                          {o.order_ref} <span className="font-normal text-ink-muted">· {o.customer_name}</span>
+                          {o.order_ref} <span className="font-normal text-ink-muted">· {o.customer_name?.trim() || "No name"}</span>
                         </p>
                         <p className="text-xs text-ink-subtle" title={fmtDateTime(o.created_at)}>
                           {ORDER_TYPE_LABEL[o.order_type]} · {timeAgo(o.created_at)}

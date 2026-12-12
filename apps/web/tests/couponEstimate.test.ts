@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dishPercentOff, estimateAutoDiscount, estimateCouponDiscount, priceAfter, webGstOn, type CouponOffer } from "@/lib/couponEstimate";
+import { dishPercentOff, estimateAutoDiscount, estimateCouponDiscount, priceAfter, webGstOn, type CouponOffer, webGstIncluded } from "@/lib/couponEstimate";
 
 const now = Date.parse("2026-12-10T08:00:00Z");
 const offer: CouponOffer = {
@@ -63,5 +63,13 @@ describe("automatic (no-code) offers", () => {
     expect(dishPercentOff({ ...auto, minOrder: 500 }, now)).toBeNull();
     expect(dishPercentOff({ ...auto, discountType: "flat" }, now)).toBeNull();
     expect(dishPercentOff({ ...auto, autoApply: false }, now)).toBeNull();
+  });
+});
+
+describe("webGstIncluded (prices include GST, migration 0023)", () => {
+  it("matches the database split", () => {
+    expect(webGstIncluded(300)).toBe(14.28);
+    expect(webGstIncluded(420)).toBe(20);
+    expect(webGstIncluded(0)).toBe(0);
   });
 });

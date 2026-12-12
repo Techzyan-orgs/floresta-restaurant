@@ -319,7 +319,7 @@ function AdminShell({ children }: { children: ReactNode }) {
                     <span className="animate-pulse rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-(--alert-from)">Just placed</span>
                   </div>
                   <p className="mt-0.5 text-xs text-white/90">
-                    <strong>{alert.customer_name}</strong> · {alert.order_type} · Total <strong>{formatINR(Number(alert.total))}</strong>
+                    <strong>{alert.customer_name?.trim() || "No name"}</strong> · {alert.order_type} · Total <strong>{formatINR(Number(alert.total))}</strong>
                   </p>
                 </div>
               </div>
