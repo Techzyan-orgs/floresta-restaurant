@@ -1,0 +1,599 @@
+"use client";
+
+import { Bike, Check, Minus, Plus, Search, ShoppingBag, Store, Trash2, UtensilsCrossed } from "lucide-react";
+import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
+import { useAdmin } from "@/components/admin/AdminProvider";
+import { Loading, Notice, Spinner, errorText, inputClass, useLoader } from "@/components/admin/ui";
+import { DietMark } from "@shared/components/ui/DietMark";
+import { Modal } from "@shared/components/ui/Modal";
+import type { CategoryRow, MenuItemRow, OrderRow, VariantRow } from "@/lib/admin/types";
+import { cn, formatINR } from "@shared/lib/format";
+import { apiGet, apiPost } from "@/lib/api";
+import { CHARGE_TYPES, MAX_CHARGE_AMOUNT, MAX_CHARGES, counterTotals, type ChargeType } from "@/lib/admin/billing";
+
+/**
+ * Spicy Garden's ManualOrderModal (admin "New order"): staff take a counter,
+ * phone or table order. Left: the menu (search, categories, options). Right:
+ * the ticket, customer, service type, payment and (managers) a discount.
+ * Prices shown here are a preview: api.create_staff_order_v1 prices every line
+ * from the menu again (migration 0008).
+ */
+
+type OrderType = OrderRow["order_type"];
+type PayMode = "cash" | "upi" | "card";
+
+interface Line {
+  key: string;
+  itemId: string;
+  variantId?: string;
+  name: string;
+  variantLabel?: string;
+  diet: "veg" | "nonveg";
+  unitPrice: number;
+  quantity: number;
+}
+
+interface Override {
+  item_id: string;
+  is_available: boolean | null;
+  price_override: number | null;
+}
+
+const TYPES: { id: OrderType; label: string; icon: typeof Store }[] = [
+  { id: "dine-in", label: "Dine-in", icon: UtensilsCrossed },
+  { id: "takeaway", label: "Takeaway", icon: ShoppingBag },
+  { id: "delivery", label: "Delivery", icon: Bike },
+];
+
+const PAY_MODES: { id: PayMode; label: string }[] = [
+  { id: "cash", label: "Cash" },
+  { id: "upi", label: "UPI" },
+  { id: "card", label: "Card" },
+];
+
+const newKey = () => `staff_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+
+export function NewOrderModal({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (ref: string) => void }) {
+  return (
+    <Modal open={open} onClose={onClose} labelledBy="new-order-title" size="2xl" flush>
+      {open && <NewOrderForm onClose={onClose} onCreated={onCreated} />}
+    </Modal>
+  );
+}
+
+function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: (ref: string) => void }) {
+  const { isManager, branch } = useAdmin();
+
+  // Menu
+  const [items, setItems] = useState<MenuItemRow[] | null>(null);
+  const [cats, setCats] = useState<CategoryRow[]>([]);
+  const [overrides, setOverrides] = useState<Map<string, Override>>(new Map());
+  const [tax, setTax] = useState<{ rate: number; included: boolean }>({ rate: 0, included: true });
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [cat, setCat] = useState("all");
+  const [query, setQuery] = useState("");
+
+  // Ticket
+  const [lines, setLines] = useState<Line[]>([]);
+  const [type, setType] = useState<OrderType>("dine-in");
+  const [table, setTable] = useState("");
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
+  const [notes, setNotes] = useState("");
+  const [confirmed, setConfirmed] = useState(true);
+  const [paid, setPaid] = useState(false);
+  const [payMode, setPayMode] = useState<PayMode>("cash");
+  const [discType, setDiscType] = useState<"none" | "flat" | "percentage">("none");
+  const [discValue, setDiscValue] = useState("");
+  const [discReason, setDiscReason] = useState("");
+  // Most a staff member may give (% of the bill), set by the owner on the Staff page. 0 = managers only.
+  const [staffDiscLimit, setStaffDiscLimit] = useState(0);
+  // Extra charges (delivery, packaging, …) and optional GST (CGST 2.5% + SGST 2.5%)
+  const [charges, setCharges] = useState<{ id: number; type: ChargeType; label: string; amount: string }[]>([]);
+  const chargeId = useRef(0);
+  const [gst, setGst] = useState(false);
+
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const idemKey = useRef(newKey());
+
+  const load = useCallback(async () => {
+    try {
+      const m = await apiGet<{
+        items: MenuItemRow[];
+        categories: CategoryRow[];
+        overrides: Override[];
+        tax: { rate: number; included: boolean };
+        staffDiscLimit: number;
+      }>("pos-menu");
+      setItems(m.items);
+      setCats(m.categories);
+      // Overrides and tax are only for the preview; the database applies them anyway
+      setOverrides(new Map(m.overrides.map((r) => [r.item_id, r])));
+      setTax(m.tax);
+      setStaffDiscLimit(m.staffDiscLimit);
+    } catch (err) {
+      setLoadError(errorText(err));
+    }
+  }, []);
+
+  useLoader(load);
+  const canDiscount = isManager || staffDiscLimit > 0;
+
+  const available = (item: MenuItemRow) => overrides.get(item.id)?.is_available ?? item.is_available;
+  const basePrice = (item: MenuItemRow) => Number(overrides.get(item.id)?.price_override ?? item.price);
+
+  const shown = useMemo(() => {
+    if (!items) return [];
+    const q = query.trim().toLowerCase();
+    // A number (optionally "#12") finds that dish number exactly; anything else searches names
+    const no = /^#?\d+$/.test(q) ? Number(q.replace("#", "")) : null;
+    if (no !== null && items.some((i) => i.item_no === no)) return items.filter((i) => i.item_no === no);
+    return items.filter((i) => (cat === "all" || i.category_id === cat) && (!q || i.name.toLowerCase().includes(q)));
+  }, [items, cat, query]);
+
+  const add = (item: MenuItemRow, v?: VariantRow) => {
+    const key = v ? `${item.id}:${v.id}` : item.id;
+    setLines((prev) => {
+      const hit = prev.find((l) => l.key === key);
+      if (hit) return prev.map((l) => (l.key === key ? { ...l, quantity: Math.min(50, l.quantity + 1) } : l));
+      return [
+        ...prev,
+        {
+          key,
+          itemId: item.id,
+          variantId: v?.id,
+          name: item.name,
+          variantLabel: v?.label,
+          diet: v?.diet ?? item.diet,
+          unitPrice: v ? Number(v.price) : basePrice(item),
+          quantity: 1,
+        },
+      ];
+    });
+  };
+  const setQty = (key: string, q: number) => setLines((prev) => (q <= 0 ? prev.filter((l) => l.key !== key) : prev.map((l) => (l.key === key ? { ...l, quantity: Math.min(50, q) } : l))));
+
+  const subtotal = lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
+  const discNum = Number(discValue) || 0;
+  const discount =
+    discType === "none" ? 0 : Math.min(subtotal, discType === "percentage" ? Math.round(subtotal * Math.min(discNum, 100)) / 100 : discNum);
+  const totals = counterTotals({
+    subtotal,
+    discount,
+    charges: charges.map((c) => ({ type: c.type, label: c.label, amount: Number(c.amount) || 0 })),
+    gst,
+    cafeTax: tax,
+  });
+  const taxAmt = totals.tax;
+  const total = totals.total;
+  const addCharge = () =>
+    setCharges((list) => (list.length >= MAX_CHARGES ? list : [...list, { id: ++chargeId.current, type: type === "delivery" && !list.some((c) => c.type === "delivery") ? "delivery" : "packaging", label: "", amount: "" }]));
+  const updateCharge = (id: number, patch: Partial<{ type: ChargeType; label: string; amount: string }>) =>
+    setCharges((list) => list.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+  const count = lines.reduce((s, l) => s + l.quantity, 0);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const digits = phone.replace(/\D/g, "");
+    if (!lines.length) return setError("Add at least one dish.");
+    if (digits && !/^[6-9]\d{9}$/.test(digits.slice(-10))) return setError("Enter a valid 10-digit mobile number, or leave it empty.");
+    if (type === "delivery" && !digits) return setError("A phone number is needed for delivery.");
+    if (type === "delivery" && address.trim().length < 5) return setError("Enter the delivery address.");
+    if (discType !== "none" && (discNum <= 0 || (discType === "percentage" && discNum > 100))) return setError("Enter a valid discount.");
+    if (discType !== "none" && !discReason.trim()) return setError("Give a reason for the discount.");
+    for (const c of charges) {
+      const amt = Number(c.amount);
+      if (c.type === "other" && !c.label.trim()) return setError('Describe the "Other" charge (e.g. Corkage).');
+      if (!(amt > 0) || amt > MAX_CHARGE_AMOUNT) return setError(`Enter an amount for each extra charge (up to ${formatINR(MAX_CHARGE_AMOUNT)}).`);
+    }
+    if (discType !== "none" && !isManager && discount > Math.round(subtotal * staffDiscLimit) / 100)
+      return setError(`You can give at most ${staffDiscLimit}% off. Ask a manager for a bigger discount.`);
+
+    setSaving(true);
+    try {
+      // The outlet is decided by the server; the database prices every line again
+      const res = await apiPost<{ order_ref: string; charges?: number }>("orders/create", {
+          idempotency_key: idemKey.current,
+          customer: { name: name.trim(), phone: digits },
+          order_type: type,
+          table: type === "dine-in" ? table.trim() : "",
+          delivery_address: type === "delivery" ? address.trim() : "",
+          notes: notes.trim(),
+          status: confirmed ? "confirmed" : "pending",
+          paid,
+          payment_mode: payMode,
+          discount_type: discType,
+          discount_value: discType === "none" ? null : discNum,
+          discount_reason: discReason.trim(),
+          extra_charges: charges.map((c) => ({ type: c.type, label: c.type === "other" ? c.label.trim() : undefined, amount: Number(c.amount) })),
+          gst,
+          lines: lines.map((l) => ({ item_id: l.itemId, variant_id: l.variantId ?? null, quantity: l.quantity })),
+      });
+      // Before migration 0013 the database ignores charges and GST: say so instead of failing silently
+      if ((charges.length > 0 || gst) && res.charges === undefined) {
+        window.alert(
+          `Order ${res.order_ref} was created WITHOUT the extra charges and GST: the database needs an update (migration 0013). Ask the owner to run it.`
+        );
+      }
+      onCreated(res.order_ref);
+      onClose();
+    } catch (err) {
+      const msg = errorText(err);
+      setError(/create_staff_order_v1|could not find the function/i.test(msg) ? "Creating orders needs a database update (migration 0008). Ask the owner to run it." : msg);
+      idemKey.current = newKey();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const seg = (on: boolean) =>
+    cn("flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-bold transition", on ? "bg-brand text-on-brand shadow-card" : "text-ink-muted hover:text-ink");
+
+  return (
+    <form onSubmit={submit} className="flex max-h-[92dvh] min-h-0 w-full min-w-0 flex-col">
+      <header className="border-b border-line px-4 py-3.5 pr-14 sm:px-5">
+        <h2 id="new-order-title" className="font-display text-lg font-bold text-ink">
+          New order
+        </h2>
+        <p className="text-xs text-ink-muted">For counter, phone and table orders at {branch.name}. It appears in Orders like any website order.</p>
+      </header>
+
+      <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] overflow-y-auto md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] md:overflow-hidden">
+        {/* Menu */}
+        <section aria-label="Menu" className="flex min-h-0 min-w-0 flex-col border-line md:border-r">
+          <div className="space-y-2 border-b border-line p-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-subtle" aria-hidden />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Dish name or number…" aria-label="Search dishes by name or number" className={cn(inputClass, "pl-9")} />
+            </div>
+            <div className="flex gap-1.5 overflow-x-auto pb-1">
+              {[{ id: "all", name: "All" }, ...cats].map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setCat(c.id)}
+                  className={cn(
+                    "shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition",
+                    cat === c.id ? "bg-brand text-on-brand" : "border border-line bg-surface text-ink-muted hover:text-ink"
+                  )}
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="min-h-64 flex-1 overflow-y-auto p-3 md:min-h-0">
+            {loadError ? (
+              <Notice tone="error">{loadError}</Notice>
+            ) : !items ? (
+              <Loading label="Loading the menu…" />
+            ) : shown.length === 0 ? (
+              <p className="py-8 text-center text-sm text-ink-muted">No dishes match.</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {shown.map((item) => {
+                  const variants = [...(item.menu_item_variants ?? [])].sort((a, b) => a.sort_order - b.sort_order);
+                  const soldOut = !available(item);
+                  return (
+                    <li key={item.id} className={cn("rounded-xl border border-line bg-surface p-2.5", soldOut && "opacity-55")}>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <DietMark diet={item.diet} size="sm" />
+                          {item.item_no && <span className="shrink-0 font-mono text-[11px] font-bold text-ink-subtle">#{item.item_no}</span>}
+                          <span className="truncate text-sm font-semibold text-ink">{item.name}</span>
+                          {soldOut && <span className="shrink-0 rounded-md bg-danger-soft px-1.5 py-0.5 text-[10px] font-bold text-danger-ink">Sold out</span>}
+                        </div>
+                        {variants.length === 0 && (
+                          <button
+                            type="button"
+                            disabled={soldOut}
+                            onClick={() => add(item)}
+                            className="flex shrink-0 items-center gap-1 rounded-lg bg-brand-soft px-2.5 py-1.5 text-xs font-bold text-brand-soft-ink transition hover:bg-brand hover:text-on-brand disabled:pointer-events-none"
+                          >
+                            <Plus className="size-3.5" aria-hidden /> {formatINR(basePrice(item))}
+                          </button>
+                        )}
+                      </div>
+                      {variants.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {variants.map((v) => (
+                            <button
+                              key={v.id}
+                              type="button"
+                              disabled={soldOut || !v.is_available}
+                              onClick={() => add(item, v)}
+                              className="flex items-center gap-1 rounded-lg border border-line bg-surface-2 px-2 py-1 text-xs font-semibold text-ink transition hover:border-brand hover:text-brand-text disabled:opacity-50"
+                            >
+                              <Plus className="size-3" aria-hidden /> {v.label} · {formatINR(Number(v.price))}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </section>
+
+        {/* Ticket */}
+        <section aria-label="Order details" className="flex min-h-0 min-w-0 flex-col bg-surface-2/50">
+          <div className="flex-1 space-y-4 p-3 md:overflow-y-auto">
+            <div>
+              <p className="mb-1.5 text-xs font-semibold text-ink-muted">
+                Items {count > 0 && <span className="text-ink-subtle">({count})</span>}
+              </p>
+              {lines.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-line p-4 text-center text-xs text-ink-subtle">Tap dishes on the left to add them.</p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {lines.map((l) => (
+                    <li key={l.key} className="flex items-center gap-2 rounded-xl border border-line bg-surface p-2">
+                      <DietMark diet={l.diet} size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold text-ink">
+                          {l.name}
+                          {l.variantLabel && <span className="font-medium text-ink-muted"> · {l.variantLabel}</span>}
+                        </p>
+                        <p className="text-[11px] tabular-nums text-ink-subtle">{formatINR(l.unitPrice * l.quantity)}</p>
+                      </div>
+                      <div className="flex items-center rounded-lg border border-line">
+                        <button type="button" onClick={() => setQty(l.key, l.quantity - 1)} aria-label={`One less ${l.name}`} className="p-1.5 text-ink-muted hover:text-ink">
+                          {l.quantity === 1 ? <Trash2 className="size-3.5" aria-hidden /> : <Minus className="size-3.5" aria-hidden />}
+                        </button>
+                        <span className="w-6 text-center text-xs font-bold tabular-nums">{l.quantity}</span>
+                        <button type="button" onClick={() => setQty(l.key, l.quantity + 1)} aria-label={`One more ${l.name}`} className="p-1.5 text-ink-muted hover:text-ink">
+                          <Plus className="size-3.5" aria-hidden />
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div>
+              <p className="mb-1.5 text-xs font-semibold text-ink-muted">Service</p>
+              <div className="grid grid-cols-3 gap-1 rounded-xl border border-line bg-surface p-1">
+                {TYPES.map(({ id, label, icon: Icon }) => (
+                  <button key={id} type="button" aria-pressed={type === id} onClick={() => setType(id)} className={seg(type === id)}>
+                    <Icon className="size-3.5" aria-hidden /> {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              {type === "dine-in" && (
+                <label className="col-span-2 block text-xs font-semibold text-ink-muted">
+                  Table
+                  <input value={table} onChange={(e) => setTable(e.target.value)} maxLength={30} placeholder="e.g. T4" className={cn(inputClass, "mt-1")} />
+                </label>
+              )}
+              <label className="block text-xs font-semibold text-ink-muted">
+                Customer name
+                <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder={type === "dine-in" && table ? `${table} guest` : "Walk-in guest"} className={cn(inputClass, "mt-1")} />
+              </label>
+              <label className="block text-xs font-semibold text-ink-muted">
+                Phone {type !== "delivery" && <span className="font-normal text-ink-subtle">(optional)</span>}
+                <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" maxLength={14} placeholder="10-digit mobile" className={cn(inputClass, "mt-1")} />
+              </label>
+              {type === "delivery" && (
+                <label className="col-span-2 block text-xs font-semibold text-ink-muted">
+                  Delivery address
+                  <textarea value={address} onChange={(e) => setAddress(e.target.value)} maxLength={300} rows={2} className={cn(inputClass, "mt-1 resize-none")} />
+                </label>
+              )}
+              <label className="col-span-2 block text-xs font-semibold text-ink-muted">
+                Kitchen notes <span className="font-normal text-ink-subtle">(optional)</span>
+                <input value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} placeholder="Less spicy, no onion…" className={cn(inputClass, "mt-1")} />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <p className="mb-1.5 text-xs font-semibold text-ink-muted">Start as</p>
+                <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1">
+                  <button type="button" aria-pressed={confirmed} onClick={() => setConfirmed(true)} className={seg(confirmed)}>
+                    Confirmed
+                  </button>
+                  <button type="button" aria-pressed={!confirmed} onClick={() => setConfirmed(false)} className={seg(!confirmed)}>
+                    New
+                  </button>
+                </div>
+              </div>
+              <div>
+                <p className="mb-1.5 text-xs font-semibold text-ink-muted">Bill</p>
+                <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1">
+                  <button type="button" aria-pressed={!paid} onClick={() => setPaid(false)} className={seg(!paid)}>
+                    Unpaid
+                  </button>
+                  <button type="button" aria-pressed={paid} onClick={() => setPaid(true)} className={seg(paid)}>
+                    Paid
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-1.5 text-xs font-semibold text-ink-muted">{paid ? "Paid by" : "Will pay by"}</p>
+              <div className="grid grid-cols-3 gap-1 rounded-xl border border-line bg-surface p-1">
+                {PAY_MODES.map((m) => (
+                  <button key={m.id} type="button" aria-pressed={payMode === m.id} onClick={() => setPayMode(m.id)} className={seg(payMode === m.id)}>
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {canDiscount ? (
+              <div>
+                <p className="mb-1.5 text-xs font-semibold text-ink-muted">
+                  Discount{!isManager && <span className="font-normal text-ink-subtle"> · up to {staffDiscLimit}% of the bill</span>}
+                </p>
+                <div className="grid grid-cols-3 gap-1 rounded-xl border border-line bg-surface p-1">
+                  {(
+                    [
+                      ["none", "None"],
+                      ["flat", "₹ off"],
+                      ["percentage", "% off"],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button key={id} type="button" aria-pressed={discType === id} onClick={() => setDiscType(id)} className={seg(discType === id)}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {discType !== "none" && (
+                  <div className="mt-2 grid grid-cols-[6rem_1fr] gap-2">
+                    <input
+                      value={discValue}
+                      onChange={(e) => setDiscValue(e.target.value.replace(/[^\d.]/g, ""))}
+                      inputMode="decimal"
+                      placeholder={discType === "flat" ? "₹" : "%"}
+                      aria-label={discType === "flat" ? "Discount in rupees" : "Discount percent"}
+                      className={inputClass}
+                    />
+                    <input value={discReason} onChange={(e) => setDiscReason(e.target.value)} maxLength={120} placeholder="Reason (regular, complaint…)" aria-label="Discount reason" className={inputClass} />
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="text-[11px] text-ink-subtle">Discounts can be given by a manager.</p>
+            )}
+
+            {/* Extra charges */}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
+                <p className="text-xs font-semibold text-ink-muted">Extra charges</p>
+                {charges.length < MAX_CHARGES && (
+                  <button type="button" onClick={addCharge} className="flex items-center gap-1 text-xs font-semibold text-brand-text hover:underline">
+                    <Plus className="size-3.5" aria-hidden /> Add charge
+                  </button>
+                )}
+              </div>
+              {charges.length === 0 ? (
+                <p className="text-[11px] text-ink-subtle">Delivery, packaging, service or any other charge.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {charges.map((c) => (
+                    <li key={c.id} className="grid grid-cols-[1fr_5.5rem_auto] gap-2">
+                      <select
+                        value={c.type}
+                        onChange={(e) => updateCharge(c.id, { type: e.target.value as ChargeType })}
+                        aria-label="Charge type"
+                        className={inputClass}
+                      >
+                        {CHARGE_TYPES.map((t) => (
+                          <option key={t.value} value={t.value}>
+                            {t.label}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        value={c.amount}
+                        onChange={(e) => updateCharge(c.id, { amount: e.target.value.replace(/[^\d.]/g, "") })}
+                        inputMode="decimal"
+                        placeholder="₹"
+                        aria-label="Charge amount in rupees"
+                        className={inputClass}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setCharges((list) => list.filter((x) => x.id !== c.id))}
+                        aria-label="Remove charge"
+                        className="rounded-xl p-2 text-ink-subtle transition hover:bg-danger-soft hover:text-danger-ink"
+                      >
+                        <Trash2 className="size-4" aria-hidden />
+                      </button>
+                      {c.type === "other" && (
+                        <input
+                          value={c.label}
+                          onChange={(e) => updateCharge(c.id, { label: e.target.value })}
+                          maxLength={40}
+                          placeholder="What is it for? (e.g. Corkage)"
+                          aria-label="Other charge description"
+                          className={cn(inputClass, "col-span-3")}
+                        />
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            {/* GST */}
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-surface p-2.5">
+              <input type="checkbox" checked={gst} onChange={(e) => setGst(e.target.checked)} className="mt-0.5 size-4 accent-[var(--color-brand)]" />
+              <span className="text-xs">
+                <span className="block font-semibold text-ink">Add GST to this bill</span>
+                <span className="text-ink-subtle">CGST 2.5% + SGST 2.5%, shown on the printed bill</span>
+              </span>
+            </label>
+          </div>
+
+          {/* Totals + submit */}
+          <div className="space-y-2 border-t border-line bg-surface p-3">
+            <dl className="space-y-0.5 text-xs">
+              <div className="flex justify-between text-ink-muted">
+                <dt>Subtotal</dt>
+                <dd className="tabular-nums">{formatINR(subtotal)}</dd>
+              </div>
+              {discount > 0 && (
+                <div className="flex justify-between text-success-ink">
+                  <dt>Discount</dt>
+                  <dd className="tabular-nums">−{formatINR(discount)}</dd>
+                </div>
+              )}
+              {charges.map((c) =>
+                Number(c.amount) > 0 ? (
+                  <div key={c.id} className="flex justify-between text-ink-muted">
+                    <dt>{c.type === "other" ? c.label.trim() || "Other charge" : CHARGE_TYPES.find((t) => t.value === c.type)?.label}</dt>
+                    <dd className="tabular-nums">{formatINR(Number(c.amount))}</dd>
+                  </div>
+                ) : null
+              )}
+              {gst ? (
+                <>
+                  <div className="flex justify-between text-ink-muted">
+                    <dt>CGST 2.5%</dt>
+                    <dd className="tabular-nums">{formatINR(totals.cgst)}</dd>
+                  </div>
+                  <div className="flex justify-between text-ink-muted">
+                    <dt>SGST 2.5%</dt>
+                    <dd className="tabular-nums">{formatINR(totals.sgst)}</dd>
+                  </div>
+                </>
+              ) : (
+                taxAmt > 0 && (
+                  <div className="flex justify-between text-ink-muted">
+                    <dt>Tax</dt>
+                    <dd className="tabular-nums">{formatINR(taxAmt)}</dd>
+                  </div>
+                )
+              )}
+              <div className="flex justify-between pt-1 text-base font-extrabold text-ink">
+                <dt>Total</dt>
+                <dd className="tabular-nums">{formatINR(total)}</dd>
+              </div>
+            </dl>
+            {error && <Notice tone="error">{error}</Notice>}
+            <button
+              type="submit"
+              disabled={saving || lines.length === 0}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-on-brand shadow-card transition hover:bg-brand-hover disabled:opacity-50"
+            >
+              {saving ? <Spinner className="size-4" /> : <Check className="size-4" aria-hidden />}
+              {paid ? `Create order · ${formatINR(total)} paid` : `Create order · ${formatINR(total)}`}
+            </button>
+          </div>
+        </section>
+      </div>
+    </form>
+  );
+}

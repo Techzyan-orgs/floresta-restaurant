@@ -1,0 +1,378 @@
+/*
+ * Admin portal themes. Every admin screen sits inside .admin-theme (admin/layout.tsx),
+ * which re-points the storefront's semantic tokens (bg-canvas, text-ink, bg-brand ...),
+ * so components never change per theme. The chosen theme lives on
+ * <html data-admin-theme="..."> (set before paint by the script in admin/layout.tsx;
+ * picker: components/admin/AppearancePicker.tsx; list: lib/admin/themes.ts).
+ * Light/dark follows the site-wide .dark class. Text and inputs keep AA / 3:1 contrast.
+ *
+ * Extra per-theme knobs: --field / --field-line (inputs), --alert-from/via/to (new-order banner),
+ * --admin-heading / --admin-body / --admin-wordmark (fonts), --admin-heading-weight, --admin-heading-tracking.
+ */
+
+/* ---------- Floresta (default): neutral greys, forest green ---------- */
+.admin-theme {
+  --canvas: #F5F6F7;
+  --surface: #FFFFFF;
+  --surface-2: #F1F3F5;
+  --ink: #111827;
+  --ink-muted: #4B5563;
+  --ink-subtle: #646B75;
+  --line: #E5E7EB;
+  --line-strong: #8E949C;
+  --brand: #22704A;
+  --brand-hover: #1A5A3B;
+  --on-brand: #FFFFFF;
+  --brand-text: #1D6442;
+  --brand-soft: #E6F2EA;
+  --brand-soft-ink: #154230;
+  --ring: #22704A;
+  --accent-soft: #FDF1EC;
+  --success-soft: #E7F5EC;
+  --warning-soft: #FEF5E1;
+  --info-soft: #E6F1F7;
+  --elev-card: 0 1px 2px rgb(16 24 40 / 0.05);
+  --elev-raised: 0 8px 24px -6px rgb(16 24 40 / 0.14);
+  --elev-overlay: 0 24px 64px -12px rgb(16 24 40 / 0.3);
+  --field: var(--surface);
+  --field-line: var(--line-strong);
+  --alert-from: #1C3E2B;
+  --alert-via: #234E36;
+  --alert-to: #2C6243;
+  --admin-heading: var(--font-inter), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --admin-body: var(--font-inter), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --admin-wordmark: var(--font-fraunces), Georgia, serif;
+  --admin-heading-weight: 600;
+  --admin-heading-tracking: -0.015em;
+  font-family: var(--admin-body);
+}
+.dark .admin-theme {
+  --canvas: #0B0D10;
+  --surface: #14171B;
+  --surface-2: #1C2025;
+  --ink: #F3F4F6;
+  --ink-muted: #A7AFB9;
+  --ink-subtle: #8A929C;
+  --line: #262B31;
+  --line-strong: #5F6772;
+  --brand: #5DBB85;
+  --brand-hover: #7DCB9D;
+  --on-brand: #06140C;
+  --brand-text: #7DCB9D;
+  --brand-soft: #14281C;
+  --brand-soft-ink: #B6DEC5;
+  --ring: #7DCB9D;
+  --accent-soft: #2A1A13;
+  --success-soft: #11261A;
+  --warning-soft: #2A2010;
+  --info-soft: #0F222B;
+  --elev-card: 0 1px 2px rgb(0 0 0 / 0.4);
+  --elev-raised: 0 10px 28px -8px rgb(0 0 0 / 0.6);
+  --elev-overlay: 0 24px 64px -12px rgb(0 0 0 / 0.7);
+}
+
+/* ---------- Chili Red: Tailwind gray + crimson, Georgia headings, grey input fields ---------- */
+:root[data-admin-theme="chili"] .admin-theme {
+  --canvas: #F9FAFB; /* gray-50 */
+  --surface: #FFFFFF;
+  --surface-2: #F3F4F6; /* gray-100 */
+  --ink: #111827; /* gray-900 */
+  --ink-muted: #4B5563; /* gray-600 */
+  --ink-subtle: #6B7280; /* gray-500 */
+  --line: #E5E7EB; /* gray-200 */
+  --line-strong: #D1D5DB; /* gray-300 */
+  --brand: #E11D48; /* chili-600 */
+  --brand-hover: #BE123C; /* chili-700 */
+  --on-brand: #FFFFFF;
+  --brand-text: #E11D48;
+  --brand-soft: #FFE4E6; /* chili-100 */
+  --brand-soft-ink: #9F1239; /* chili-800 */
+  --ring: #F43F5E; /* chili-500 */
+  --accent: #D97706;
+  --accent-text: #B45309;
+  --accent-soft: #FEF3C7;
+  --accent-soft-ink: #92400E;
+  --success: #10B981;
+  --success-soft: #D1FAE5;
+  --success-ink: #065F46;
+  --warning: #F59E0B;
+  --warning-soft: #FEF3C7;
+  --warning-ink: #92400E;
+  --danger: #F43F5E;
+  --danger-soft: #FFE4E6;
+  --danger-ink: #9F1239;
+  --info: #6366F1;
+  --info-soft: #E0E7FF;
+  --info-ink: #3730A3;
+  --elev-card: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --elev-raised: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  --elev-overlay: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  --field: #F9FAFB;
+  --field-line: #E5E7EB;
+  --alert-from: #E11D48;
+  --alert-via: #E11D48;
+  --alert-to: #D97706;
+  --admin-heading: Georgia, Cambria, serif;
+  --admin-body: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --admin-wordmark: Georgia, Cambria, serif;
+  --admin-heading-weight: 700;
+  --admin-heading-tracking: normal;
+}
+:root.dark[data-admin-theme="chili"] .admin-theme {
+  --canvas: #030712; /* gray-950 */
+  --surface: #111827; /* gray-900 */
+  --surface-2: #1F2937; /* gray-800 */
+  --ink: #FFFFFF;
+  --ink-muted: #D1D5DB; /* gray-300 */
+  --ink-subtle: #9CA3AF; /* gray-400 */
+  --line: #1F2937;
+  --line-strong: #374151; /* gray-700 */
+  --brand: #E11D48;
+  --brand-hover: #F43F5E;
+  --on-brand: #FFFFFF;
+  --brand-text: #FB7185; /* chili-400 */
+  --brand-soft: #3B0715;
+  --brand-soft-ink: #FDA4AF;
+  --ring: #F43F5E;
+  --accent-text: #FBBF24;
+  --accent-soft: #2B1B05;
+  --accent-soft-ink: #FCD34D;
+  --success: #34D399;
+  --success-soft: #052E22;
+  --success-ink: #6EE7B7;
+  --warning: #FBBF24;
+  --warning-soft: #2B1B05;
+  --warning-ink: #FCD34D;
+  --danger: #FB7185;
+  --danger-soft: #3B0715;
+  --danger-ink: #FDA4AF;
+  --info: #818CF8;
+  --info-soft: #1E1B4B;
+  --info-ink: #C7D2FE;
+  --elev-card: 0 1px 2px 0 rgb(0 0 0 / 0.3);
+  --elev-raised: 0 20px 25px -5px rgb(0 0 0 / 0.5);
+  --elev-overlay: 0 25px 50px -12px rgb(0 0 0 / 0.6);
+  --field: #030712;
+  --field-line: #1F2937;
+}
+
+/* ---------- Floresta Café: the storefront's warm cream, Fraunces headings ---------- */
+:root[data-admin-theme="cafe"] .admin-theme {
+  --canvas: #FAF7F0;
+  --surface: #FFFFFF;
+  --surface-2: #F2EDE2;
+  --ink: #1F2A22;
+  --ink-muted: #4F5A50;
+  --ink-subtle: #646E61;
+  --line: #E4DED1;
+  --line-strong: #948A76;
+  --brand: #2C6243;
+  --brand-hover: #234E36;
+  --brand-text: #2C6243;
+  --brand-soft: #DCEADF;
+  --brand-soft-ink: #1C3E2B;
+  --ring: #2C6243;
+  --accent-soft: #FBF3EE;
+  --success-soft: #E3F3E8;
+  --warning-soft: #FDF3DC;
+  --info-soft: #E2EFF5;
+  --elev-card: 0 1px 2px rgb(31 42 34 / 0.06), 0 2px 8px rgb(31 42 34 / 0.05);
+  --elev-raised: 0 10px 28px -8px rgb(31 42 34 / 0.16);
+  --elev-overlay: 0 24px 64px -12px rgb(11 29 20 / 0.35);
+  --alert-from: #234E36;
+  --alert-via: #2C6243;
+  --alert-to: #A64D2D;
+  --admin-heading: var(--font-fraunces), Georgia, serif;
+  --admin-heading-weight: 700;
+  --admin-heading-tracking: normal;
+}
+:root.dark[data-admin-theme="cafe"] .admin-theme {
+  --canvas: #0E1511;
+  --surface: #151F19;
+  --surface-2: #1C2821;
+  --ink: #ECF1EB;
+  --ink-muted: #A9B5AC;
+  --ink-subtle: #86938A;
+  --line: #2A3830;
+  --line-strong: #5E7266;
+  --brand: #6FAE84;
+  --brand-hover: #8DC59F;
+  --on-brand: #0B1D14;
+  --brand-text: #8DC59F;
+  --brand-soft: #1A2E22;
+  --brand-soft-ink: #B9D5C0;
+  --ring: #8DC59F;
+  --accent-soft: #2E1C14;
+  --success-soft: #12291B;
+  --warning-soft: #2B2110;
+  --info-soft: #10232C;
+  --elev-card: 0 1px 2px rgb(0 0 0 / 0.4);
+  --elev-raised: 0 10px 28px -8px rgb(0 0 0 / 0.6);
+  --elev-overlay: 0 24px 64px -12px rgb(0 0 0 / 0.7);
+}
+
+/* ---------- Ocean: slate + blue ---------- */
+:root[data-admin-theme="ocean"] .admin-theme {
+  --canvas: #F8FAFC;
+  --surface: #FFFFFF;
+  --surface-2: #F1F5F9;
+  --ink: #0F172A;
+  --ink-muted: #475569;
+  --ink-subtle: #64748B;
+  --line: #E2E8F0;
+  --line-strong: #94A3B8;
+  --brand: #2563EB;
+  --brand-hover: #1D4ED8;
+  --brand-text: #1D4ED8;
+  --brand-soft: #DBEAFE;
+  --brand-soft-ink: #1E3A8A;
+  --ring: #3B82F6;
+  --info-soft: #E0F2FE;
+  --alert-from: #1D4ED8;
+  --alert-via: #2563EB;
+  --alert-to: #0891B2;
+}
+:root.dark[data-admin-theme="ocean"] .admin-theme {
+  --canvas: #020617;
+  --surface: #0F172A;
+  --surface-2: #1E293B;
+  --ink: #F1F5F9;
+  --ink-muted: #CBD5E1;
+  --ink-subtle: #94A3B8;
+  --line: #1E293B;
+  --line-strong: #475569;
+  --brand: #3B82F6;
+  --brand-hover: #60A5FA;
+  --on-brand: #FFFFFF;
+  --brand-text: #93C5FD;
+  --brand-soft: #172554;
+  --brand-soft-ink: #BFDBFE;
+  --ring: #60A5FA;
+  --info-soft: #0C2A3B;
+}
+
+/* ---------- Midnight: cool neutrals + indigo ---------- */
+:root[data-admin-theme="midnight"] .admin-theme {
+  --canvas: #F7F7FB;
+  --surface: #FFFFFF;
+  --surface-2: #F0F0F7;
+  --ink: #15142B;
+  --ink-muted: #4A4963;
+  --ink-subtle: #66657F;
+  --line: #E4E4EF;
+  --line-strong: #8F8EA8;
+  --brand: #4F46E5;
+  --brand-hover: #4338CA;
+  --brand-text: #4338CA;
+  --brand-soft: #E0E7FF;
+  --brand-soft-ink: #312E81;
+  --ring: #6366F1;
+  --alert-from: #4338CA;
+  --alert-via: #6D28D9;
+  --alert-to: #BE185D;
+}
+:root.dark[data-admin-theme="midnight"] .admin-theme {
+  --canvas: #0B0B14;
+  --surface: #13131F;
+  --surface-2: #1C1C2B;
+  --ink: #EEEEF6;
+  --ink-muted: #B4B4C8;
+  --ink-subtle: #8E8EA6;
+  --line: #26263A;
+  --line-strong: #4A4A66;
+  --brand: #818CF8;
+  --brand-hover: #A5B4FC;
+  --on-brand: #0B0B14;
+  --brand-text: #A5B4FC;
+  --brand-soft: #1E1B4B;
+  --brand-soft-ink: #C7D2FE;
+  --ring: #A5B4FC;
+}
+
+/* ---------- Saffron: warm stone + saffron orange ---------- */
+:root[data-admin-theme="saffron"] .admin-theme {
+  --canvas: #FAFAF9;
+  --surface: #FFFFFF;
+  --surface-2: #F5F5F4;
+  --ink: #1C1917;
+  --ink-muted: #57534E;
+  --ink-subtle: #6F6A65;
+  --line: #E7E5E4;
+  --line-strong: #A8A29E;
+  --brand: #C2410C;
+  --brand-hover: #9A3412;
+  --brand-text: #C2410C;
+  --brand-soft: #FFEDD5;
+  --brand-soft-ink: #7C2D12;
+  --ring: #EA580C;
+  --alert-from: #C2410C;
+  --alert-via: #EA580C;
+  --alert-to: #D97706;
+}
+:root.dark[data-admin-theme="saffron"] .admin-theme {
+  --canvas: #0C0A09;
+  --surface: #1C1917;
+  --surface-2: #292524;
+  --ink: #FAFAF9;
+  --ink-muted: #D6D3D1;
+  --ink-subtle: #A8A29E;
+  --line: #292524;
+  --line-strong: #57534E;
+  --brand: #FB923C;
+  --brand-hover: #FDBA74;
+  --on-brand: #1C1917;
+  --brand-text: #FDBA74;
+  --brand-soft: #3A1D0B;
+  --brand-soft-ink: #FED7AA;
+  --ring: #FDBA74;
+}
+
+/* ---------- Graphite: monochrome zinc ---------- */
+:root[data-admin-theme="graphite"] .admin-theme {
+  --canvas: #FAFAFA;
+  --surface: #FFFFFF;
+  --surface-2: #F4F4F5;
+  --ink: #18181B;
+  --ink-muted: #52525B;
+  --ink-subtle: #71717A;
+  --line: #E4E4E7;
+  --line-strong: #A1A1AA;
+  --brand: #18181B;
+  --brand-hover: #3F3F46;
+  --on-brand: #FFFFFF;
+  --brand-text: #18181B;
+  --brand-soft: #E4E4E7;
+  --brand-soft-ink: #27272A;
+  --ring: #71717A;
+  --alert-from: #18181B;
+  --alert-via: #27272A;
+  --alert-to: #52525B;
+}
+:root.dark[data-admin-theme="graphite"] .admin-theme {
+  --canvas: #09090B;
+  --surface: #18181B;
+  --surface-2: #27272A;
+  --ink: #FAFAFA;
+  --ink-muted: #D4D4D8;
+  --ink-subtle: #A1A1AA;
+  --line: #27272A;
+  --line-strong: #52525B;
+  --brand: #FAFAFA;
+  --brand-hover: #E4E4E7;
+  --on-brand: #18181B;
+  --brand-text: #FAFAFA;
+  --brand-soft: #3F3F46;
+  --brand-soft-ink: #F4F4F5;
+  --ring: #A1A1AA;
+}
+
+/* ---------- Type: headings/figures and the wordmark follow the theme's fonts ---------- */
+.admin-theme .font-display {
+  font-family: var(--admin-heading);
+  font-weight: var(--admin-heading-weight);
+  letter-spacing: var(--admin-heading-tracking);
+}
+.admin-theme .font-display.admin-wordmark {
+  font-family: var(--admin-wordmark);
+  letter-spacing: normal;
+}

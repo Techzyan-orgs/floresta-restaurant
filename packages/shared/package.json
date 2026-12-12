@@ -1,0 +1,15 @@
+{
+  "name": "@floresta/shared",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Floresta-only code used by both the public site (apps/web) and the admin portal (apps/admin). Imported as @shared/* through each app's tsconfig paths.",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "lucide-react": "^1.87.0",
+    "postgres": "^4.2.0",
+    "react": "19.3.1",
+    "server-only": "^0.0.1"
+  }
+}

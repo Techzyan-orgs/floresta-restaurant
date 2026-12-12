@@ -1,0 +1,6 @@
+{
+  "//": "Repository root: only the root config files. Each app and package has its own tsconfig.json.",
+  "extends": "./tsconfig.base.json",
+  "include": ["*.mts"],
+  "exclude": ["node_modules", "apps", "packages"]
+}

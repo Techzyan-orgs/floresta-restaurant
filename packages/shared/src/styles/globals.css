@@ -1,0 +1,438 @@
+/*
+ * Floresta design tokens — source of truth: docs/DESIGN_SYSTEM.md (§3, §4, §6, §10).
+ * Components use the semantic utilities only (bg-canvas, text-ink, border-line, bg-brand ...).
+ * Raw ramps (forest/clay/honey) are for illustration and decoration only.
+ */
+@import "tailwindcss";
+/* Shared components live in this package; each app adds its own folder */
+@source "../";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --canvas: #FAF7F0;
+  --surface: #FFFFFF;
+  --surface-2: #F2EDE2;
+  --ink: #1F2A22;
+  --ink-muted: #4F5A50;
+  --ink-subtle: #646E61;
+  --line: #E4DED1;
+  --line-strong: #948A76;
+  --brand: #2C6243;
+  --brand-hover: #234E36;
+  --on-brand: #FFFFFF;
+  --brand-text: #2C6243;
+  --brand-soft: #DCEADF;
+  --brand-soft-ink: #1C3E2B;
+  --accent: #A64D2D;
+  --accent-hover: #863D25;
+  --on-accent: #FFFFFF;
+  --accent-text: #A64D2D;
+  --accent-soft: #FBF3EE;
+  --accent-soft-ink: #863D25;
+  --deep: #152F21;
+  --on-deep: #F1F6F2;
+  --ring: #2C6243;
+  --success: #1E6B3E;
+  --success-soft: #E3F3E8;
+  --success-ink: #1E6B3E;
+  --warning: #8A5A0B;
+  --warning-soft: #FDF3DC;
+  --warning-ink: #8A5A0B;
+  --danger: #B42318;
+  --danger-soft: #FDECEA;
+  --danger-ink: #8F1C13;
+  --on-danger: #FFFFFF;
+  --info: #1F5A75;
+  --info-soft: #E2EFF5;
+  --info-ink: #1F5A75;
+  --star: #B7811A;
+  --veg: #0B8A2F;
+  --nonveg: #7B3F00;
+  --honey-chip: #FBF0D6;
+  --honey-chip-ink: #7A5410;
+  --elev-card: 0 1px 2px rgb(31 42 34 / 0.06), 0 2px 8px rgb(31 42 34 / 0.05);
+  --elev-raised: 0 10px 28px -8px rgb(31 42 34 / 0.16);
+  --elev-overlay: 0 24px 64px -12px rgb(11 29 20 / 0.35);
+}
+
+.dark {
+  color-scheme: dark;
+  --canvas: #0E1511;
+  --surface: #151F19;
+  --surface-2: #1C2821;
+  --ink: #ECF1EB;
+  --ink-muted: #A9B5AC;
+  --ink-subtle: #86938A;
+  --line: #2A3830;
+  --line-strong: #5E7266;
+  --brand: #6FAE84;
+  --brand-hover: #8DC59F;
+  --on-brand: #0B1D14;
+  --brand-text: #8DC59F;
+  --brand-soft: #1A2E22;
+  --brand-soft-ink: #B9D5C0;
+  --accent: #D27B55;
+  --accent-hover: #E09F7E;
+  --on-accent: #0E1511;
+  --accent-text: #E09F7E;
+  --accent-soft: #2E1C14;
+  --accent-soft-ink: #EDC5AE;
+  --deep: #0B1D14;
+  --on-deep: #F1F6F2;
+  --ring: #8DC59F;
+  --success: #7FD3A0;
+  --success-soft: #12291B;
+  --success-ink: #7FD3A0;
+  --warning: #F0C36B;
+  --warning-soft: #2B2110;
+  --warning-ink: #F0C36B;
+  --danger: #F07A6E;
+  --danger-soft: #2D1512;
+  --danger-ink: #F5A59C;
+  --on-danger: #0E1511;
+  --info: #8CC6E0;
+  --info-soft: #10232C;
+  --info-ink: #8CC6E0;
+  --star: #E8B85A;
+  --veg: #3FBF62;
+  --nonveg: #C98A4B;
+  --honey-chip: #2E2A15;
+  --honey-chip-ink: #E8B85A;
+  --elev-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --elev-raised: 0 10px 28px -8px rgb(0 0 0 / 0.5);
+  --elev-overlay: 0 24px 64px -12px rgb(0 0 0 / 0.6);
+}
+
+/* Semantic tokens -> utilities */
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  /* Form fields (admin themes override; storefront = surface + line-strong) */
+  --color-field: var(--field, var(--surface));
+  --color-field-line: var(--field-line, var(--line-strong));
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-on-brand: var(--on-brand);
+  --color-brand-text: var(--brand-text);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-soft-ink: var(--brand-soft-ink);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-on-accent: var(--on-accent);
+  --color-accent-text: var(--accent-text);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-soft-ink: var(--accent-soft-ink);
+  --color-deep: var(--deep);
+  --color-on-deep: var(--on-deep);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-ink: var(--success-ink);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-ink: var(--warning-ink);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-ink: var(--danger-ink);
+  --color-on-danger: var(--on-danger);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-info-ink: var(--info-ink);
+  --color-star: var(--star);
+  --color-veg: var(--veg);
+  --color-nonveg: var(--nonveg);
+  --color-honey-chip: var(--honey-chip);
+  --color-honey-chip-ink: var(--honey-chip-ink);
+
+  --shadow-card: var(--elev-card);
+  --shadow-raised: var(--elev-raised);
+  --shadow-overlay: var(--elev-overlay);
+
+  --font-display: var(--font-fraunces), Georgia, serif;
+  --font-sans: var(--font-inter), system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+/* Raw ramps (decoration / illustration only — DESIGN_SYSTEM §3.3) */
+@theme {
+  --color-forest-50: #F1F6F2;
+  --color-forest-100: #DCEADF;
+  --color-forest-200: #B9D5C0;
+  --color-forest-300: #8DC59F;
+  --color-forest-400: #6FAE84;
+  --color-forest-500: #3D7A56;
+  --color-forest-600: #2C6243;
+  --color-forest-700: #234E36;
+  --color-forest-800: #1C3E2B;
+  --color-forest-900: #152F21;
+  --color-forest-950: #0B1D14;
+  --color-clay-50: #FBF3EE;
+  --color-clay-100: #F6E3D7;
+  --color-clay-200: #EDC5AE;
+  --color-clay-300: #E09F7E;
+  --color-clay-400: #D27B55;
+  --color-clay-500: #C2603A;
+  --color-clay-600: #A64D2D;
+  --color-clay-700: #863D25;
+  --color-clay-800: #6B3220;
+  --color-clay-900: #57291C;
+  --color-clay-950: #2F140D;
+  --color-honey-100: #FBF0D6;
+  --color-honey-300: #E8B85A;
+  --color-honey-500: #D9A441;
+  --color-honey-700: #B7811A;
+  --color-honey-800: #7A5410;
+
+  /* "Open now" dot: pulses three times, then rests (DESIGN_SYSTEM §8) */
+  --animate-pulse-3: soft-pulse 1.5s ease-in-out 3;
+  --animate-sheet-up: sheet-up 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-drawer-in: drawer-in 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-fade-in: fade-in 200ms ease-out;
+  --animate-bump: bump 200ms ease-out;
+
+  @keyframes soft-pulse {
+    50% { opacity: 0.35; }
+  }
+  @keyframes sheet-up {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+  @keyframes drawer-in {
+    from { transform: translateX(100%); }
+    to { transform: translateX(0); }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes bump {
+    50% { transform: scale(1.2); }
+  }
+
+  /* Forest ambience (DESIGN_SYSTEM §7.5): slow, small, transform/opacity only */
+  --animate-sway: sway 7s ease-in-out infinite alternate;
+  --animate-twinkle: twinkle 3.4s ease-in-out infinite;
+  /* Incandescent bulbs: a gentle, irregular breathing (duration/delay set per bulb) */
+  --animate-shimmer: shimmer 4s ease-in-out infinite;
+  --animate-snow: snow 11s linear infinite;
+  --animate-drift: drift 24s ease-in-out infinite alternate;
+  --animate-leaf-fall: leaf-fall 22s linear infinite;
+  --animate-steam: steam 3s ease-out infinite;
+  --animate-beam: beam 9s ease-in-out infinite alternate;
+  /* Honey glow around the order tray's "Complete your feast" suggestions */
+  --animate-glow: glow 2.6s ease-in-out infinite;
+
+  @keyframes glow {
+    0%, 100% { box-shadow: 0 0 0 0 rgb(217 164 65 / 0.15), 0 0 12px 0 rgb(217 164 65 / 0.12); }
+    50% { box-shadow: 0 0 0 3px rgb(217 164 65 / 0.25), 0 0 26px 4px rgb(217 164 65 / 0.35); }
+  }
+
+  /* Offer banner: a light sweep across the card, and a ring pulsing from the CTA */
+  --animate-shine: shine 3.6s ease-in-out infinite;
+  --animate-ring-pulse: ring-pulse 1.8s ease-out infinite;
+
+  @keyframes shine {
+    0% { transform: translateX(-150%) skewX(-20deg); }
+    55%, 100% { transform: translateX(450%) skewX(-20deg); }
+  }
+  @keyframes ring-pulse {
+    0% { box-shadow: 0 0 0 0 rgb(255 255 255 / 0.7); }
+    100% { box-shadow: 0 0 0 14px rgb(255 255 255 / 0); }
+  }
+
+  @keyframes sway {
+    from { transform: rotate(-2.5deg); }
+    to { transform: rotate(2.5deg); }
+  }
+  @keyframes snow {
+    0% { transform: translate3d(0, -10vh, 0); opacity: 0; }
+    10% { opacity: 0.9; }
+    90% { opacity: 0.7; }
+    100% { transform: translate3d(24px, 105vh, 0); opacity: 0; }
+  }
+  @keyframes shimmer {
+    0%, 100% { opacity: 1; filter: brightness(1); }
+    35% { opacity: 0.86; filter: brightness(0.9); }
+    55% { opacity: 0.97; filter: brightness(1.08); }
+    70% { opacity: 0.8; filter: brightness(0.85); }
+  }
+  @keyframes twinkle {
+    0%, 100% { opacity: 0.1; transform: scale(0.7); }
+    50% { opacity: 1; transform: scale(1); }
+  }
+  @keyframes drift {
+    from { transform: translate3d(0, 0, 0); }
+    to { transform: translate3d(40px, 24px, 0); }
+  }
+  @keyframes leaf-fall {
+    0% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0; }
+    8% { opacity: 0.9; }
+    50% { transform: translate3d(48px, 50vh, 0) rotate(220deg); }
+    92% { opacity: 0.9; }
+    100% { transform: translate3d(-16px, 100vh, 0) rotate(420deg); opacity: 0; }
+  }
+  @keyframes steam {
+    0% { opacity: 0; transform: translateY(0); }
+    30% { opacity: 0.8; }
+    100% { opacity: 0; transform: translateY(-16px); }
+  }
+  @keyframes beam {
+    from { opacity: 0.55; }
+    to { opacity: 1; }
+  }
+}
+
+/* Glowing firefly dot */
+@utility firefly {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: radial-gradient(circle, #fff3c4 0%, rgb(232 184 90 / 0.7) 35%, transparent 70%);
+}
+
+/* Leaf silhouettes for tiles and images (DESIGN_SYSTEM §7.5) */
+@utility leaf-shape {
+  border-radius: 0.375rem 70% 0.375rem 70%;
+}
+@utility leaf-frame {
+  border-radius: 2.5rem 0.75rem 2.5rem 0.75rem;
+}
+
+/* Canopy rises gently as the page scrolls (scroll-driven, no JS; static where unsupported) */
+@keyframes canopy-rise {
+  to { transform: translateY(-64px) scale(1.04); }
+}
+@utility parallax-canopy {
+  @supports (animation-timeline: scroll()) {
+    @media (prefers-reduced-motion: no-preference) {
+      animation: canopy-rise linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 80vh;
+    }
+  }
+}
+
+/* Type scale (DESIGN_SYSTEM §4.2) */
+@utility text-display {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 2.5rem;
+  line-height: 2.75rem;
+  letter-spacing: -0.02em;
+  @media (width >= 48rem) {
+    font-size: 4rem;
+    line-height: 4.25rem;
+  }
+}
+@utility text-h1 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 2rem;
+  line-height: 2.375rem;
+  letter-spacing: -0.015em;
+  @media (width >= 48rem) {
+    font-size: 3rem;
+    line-height: 3.375rem;
+  }
+}
+@utility text-h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.75rem;
+  line-height: 2.125rem;
+  letter-spacing: -0.01em;
+  @media (width >= 48rem) {
+    font-size: 2.5rem;
+    line-height: 2.875rem;
+  }
+}
+@utility text-h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.375rem;
+  line-height: 1.75rem;
+  letter-spacing: -0.01em;
+  @media (width >= 48rem) {
+    font-size: 1.75rem;
+    line-height: 2.125rem;
+  }
+}
+@utility text-h4 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+  @media (width >= 48rem) {
+    font-size: 1.25rem;
+    line-height: 1.625rem;
+  }
+}
+@utility text-lead {
+  font-size: 1.0625rem;
+  line-height: 1.75rem;
+  @media (width >= 48rem) {
+    font-size: 1.1875rem;
+    line-height: 1.875rem;
+  }
+}
+@utility text-overline {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+@utility text-price {
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+  body {
+    background: var(--canvas);
+    color: var(--ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  dialog::backdrop {
+    background: rgb(11 29 20 / 0.6);
+    backdrop-filter: blur(4px);
+  }
+  /* Lock page scroll while an overlay is open (DESIGN_SYSTEM §9.13) */
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+}

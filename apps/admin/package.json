@@ -1,0 +1,25 @@
+{
+  "name": "@floresta/admin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Floresta's admin portal, on its own host. Every Supabase call runs on this app's server; the browser never holds a Supabase token.",
+  "scripts": {
+    "dev": "next dev --port 3002",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "next typegen && tsc --noEmit"
+  },
+  "dependencies": {
+    "@floresta/shared": "0.1.0",
+    "@supabase/realtime-js": "2.120.0",
+    "@supabase/supabase-js": "^2.120.0",
+    "lucide-react": "^1.87.0",
+    "next": "16.5.0",
+    "postgres": "^4.2.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1",
+    "sharp": "^0.35.6",
+    "zod": "^4.6.7"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "name": "floresta",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @floresta/web",
+    "dev:web": "npm run dev -w @floresta/web",
+    "dev:admin": "npm run dev -w @floresta/admin",
+    "build": "npm run build -w @floresta/web && npm run build -w @floresta/admin",
+    "build:web": "npm run build -w @floresta/web",
+    "build:admin": "npm run build -w @floresta/admin",
+    "lint": "eslint",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "check:db": "node scripts/check-db.mjs",
+    "menu:normalize": "node scripts/normalize-menu.mjs"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.5",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.5.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  }
+}

@@ -1,0 +1,1546 @@
+{
+  "metadata": {
+    "restaurant_name_inferred": "Floresta",
+    "restaurant_name_note": "Inferred from the menu item 'Floresta Special Kabab' on menu-003.jpeg; no standalone restaurant title is printed on these pages.",
+    "currency_printed": null,
+    "currency_inferred": "INR",
+    "source_images": [
+      {
+        "page": 1,
+        "filename": "menu-001.jpeg",
+        "path": "C:\\Users\\Samudra Ganguly\\Downloads\\menu-001.jpeg",
+        "dimensions": "1186x1600"
+      },
+      {
+        "page": 2,
+        "filename": "menu-002.jpeg",
+        "path": "C:\\Users\\Samudra Ganguly\\Downloads\\menu-002.jpeg",
+        "dimensions": "720x1600"
+      },
+      {
+        "page": 3,
+        "filename": "menu-003.jpeg",
+        "path": "C:\\Users\\Samudra Ganguly\\Downloads\\menu-003.jpeg",
+        "dimensions": "1136x1600"
+      }
+    ],
+    "total_categories": 25,
+    "total_items": 161,
+    "notes": [
+      "Printed spellings (including typos such as 'Monchurian', 'Masrum', 'Panner', 'Dragan', 'Sehezan', 'NDIAN VEGETABLE', 'RICE & PULO', 'ICE-CREEM', 'ROTI & NUN', 'Hakka Noodl', 'Malaysian Fried Ric', 'Strwberry', 'Vanila', 'Chocklate', 'Tandoori Rooti') are preserved verbatim in 'printed_title'/'name'/'printed_name', with 'normalized_title'/'normalized_name' provided where an unambiguous correction applies.",
+      "Items in FRIED RICE, GRAVY NOODLES, and HAKKA NOODLES list 5 options '(Veg/Egg/Chi/Mix/Prawn)' alongside 3 slash-separated prices. On the printed menu, those options are color-coded into 3 groups: green ('Veg'/'Egg'), red ('Chi'), and dark blue ('Mix'/'Prawn'). Both the raw values and the color-group mapping (flagged inferred: true) are included."
+    ]
+  },
+  "categories": [
+    {
+      "id": "soup-veg-non-veg",
+      "printed_title": "SOUP-VEG/NON VEG",
+      "parent_category": null,
+      "source_image": "menu-001.jpeg",
+      "column": "left",
+      "items": [
+        {
+          "name": "Veg. Sweet Corn Soup",
+          "portion": null,
+          "price": 120,
+          "raw_price": "120"
+        },
+        {
+          "name": "Veg. Hot & Sour Soup",
+          "portion": null,
+          "price": 140,
+          "raw_price": "140"
+        },
+        {
+          "name": "Veg. Korean Soup",
+          "portion": null,
+          "price": 150,
+          "raw_price": "150"
+        },
+        {
+          "name": "Veg. Monchurian Soup",
+          "normalized_name": "Veg. Manchurian Soup",
+          "portion": null,
+          "price": 160,
+          "raw_price": "160"
+        },
+        {
+          "name": "Chicken Hot & Sour Soup",
+          "portion": null,
+          "price": 160,
+          "raw_price": "160"
+        },
+        {
+          "name": "Chicken Sweet Corn soup",
+          "normalized_name": "Chicken Sweet Corn Soup",
+          "portion": null,
+          "price": 160,
+          "raw_price": "160"
+        },
+        {
+          "name": "Chicken Korean Soup",
+          "portion": null,
+          "price": 170,
+          "raw_price": "170"
+        },
+        {
+          "name": "Monchurian Soup",
+          "normalized_name": "Manchurian Soup",
+          "portion": null,
+          "price": 180,
+          "raw_price": "180"
+        }
+      ]
+    },
+    {
+      "id": "starter-vegetable",
+      "printed_title": "STARTER-VEGETABLE",
+      "parent_category": null,
+      "source_image": "menu-001.jpeg",
+      "column": "left",
+      "items": [
+        {
+          "name": "Crispy Chilli Baby Corn",
+          "portion": null,
+          "price": 230,
+          "raw_price": "230"
+        },
+        {
+          "name": "Chilli Paneer Dry",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 250,
+          "raw_price": "250"
+        },
+        {
+          "name": "Chilli Masrum Dry",
+          "normalized_name": "Chilli Mushroom Dry",
+          "portion": null,
+          "price": 260,
+          "raw_price": "260"
+        },
+        {
+          "name": "Masrum Salt & Paper",
+          "normalized_name": "Mushroom Salt & Pepper",
+          "portion": null,
+          "price": 270,
+          "raw_price": "270"
+        },
+        {
+          "name": "Panner Pakora",
+          "normalized_name": "Paneer Pakora",
+          "portion": "6 pcs",
+          "raw_portion": "(6 pcs)",
+          "pieces": 6,
+          "price": 200,
+          "raw_price": "200"
+        }
+      ]
+    },
+    {
+      "id": "starter-chicken",
+      "printed_title": "STARTER - CHICKEN",
+      "parent_category": null,
+      "source_image": "menu-001.jpeg",
+      "column": "left",
+      "items": [
+        {
+          "name": "Chili Chicken Dry",
+          "normalized_name": "Chilli Chicken Dry",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 300,
+          "raw_price": "300"
+        },
+        {
+          "name": "Kung Pao Chicken",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 330,
+          "raw_price": "330"
+        },
+        {
+          "name": "Chicken Teriyaki Dry",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 340,
+          "raw_price": "340"
+        },
+        {
+          "name": "Salted Paper Chicken",
+          "normalized_name": "Salted Pepper Chicken",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 310,
+          "raw_price": "310"
+        },
+        {
+          "name": "Crispy chicken",
+          "normalized_name": "Crispy Chicken",
+          "portion": null,
+          "price": 290,
+          "raw_price": "290"
+        },
+        {
+          "name": "Chicken Chatpata",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 300,
+          "raw_price": "300"
+        },
+        {
+          "name": "Drums heaven Chicken",
+          "normalized_name": "Drums of Heaven Chicken",
+          "portion": "6 pcs",
+          "raw_portion": "(6pcs)",
+          "pieces": 6,
+          "price": 280,
+          "raw_price": "280"
+        },
+        {
+          "name": "Chicken Lollypop",
+          "normalized_name": "Chicken Lollipop",
+          "portion": "6 pcs",
+          "raw_portion": "(6pcs)",
+          "pieces": 6,
+          "price": 260,
+          "raw_price": "260"
+        },
+        {
+          "name": "Chicken 65",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 280,
+          "raw_price": "280"
+        },
+        {
+          "name": "Panko Fried Chicken",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 250,
+          "raw_price": "250"
+        },
+        {
+          "name": "Korean Chicken Dry",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 300,
+          "raw_price": "300"
+        },
+        {
+          "name": "Chicken Dragan",
+          "normalized_name": "Chicken Dragon",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 330,
+          "raw_price": "330"
+        },
+        {
+          "name": "Chicken Finger",
+          "portion": "6 pcs",
+          "raw_portion": "(6 pcs)",
+          "pieces": 6,
+          "price": 240,
+          "raw_price": "240"
+        }
+      ]
+    },
+    {
+      "id": "starter-fish",
+      "printed_title": "STARTER – FISH",
+      "normalized_title": "STARTER - FISH",
+      "parent_category": null,
+      "source_image": "menu-001.jpeg",
+      "column": "left",
+      "items": [
+        {
+          "name": "Fish Fry",
+          "portion": "1 pc",
+          "raw_portion": "( 1 pc.)",
+          "pieces": 1,
+          "price": 220,
+          "raw_price": "220"
+        },
+        {
+          "name": "Fish Finger",
+          "portion": "6 pcs",
+          "raw_portion": "(6 pcs)",
+          "pieces": 6,
+          "price": 360,
+          "raw_price": "360"
+        },
+        {
+          "name": "Chili Fish Dry",
+          "normalized_name": "Chilli Fish Dry",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 400,
+          "raw_price": "400"
+        },
+        {
+          "name": "Fish Kung Pao",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 430,
+          "raw_price": "430"
+        },
+        {
+          "name": "Fish Teriyaki Dry",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 420,
+          "raw_price": "420"
+        },
+        {
+          "name": "Fish Panko Fried",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 450,
+          "raw_price": "450"
+        },
+        {
+          "name": "Fish Salt & Paper",
+          "normalized_name": "Fish Salt & Pepper",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 430,
+          "raw_price": "430"
+        }
+      ]
+    },
+    {
+      "id": "main-course-veg",
+      "printed_title": "MAIN COURSE- VEG",
+      "parent_category": null,
+      "source_image": "menu-001.jpeg",
+      "column": "left",
+      "items": [
+        {
+          "name": "Veg. Manchurian",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 220,
+          "raw_price": "220"
+        },
+        {
+          "name": "Chili Paneer",
+          "normalized_name": "Chilli Paneer",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 240,
+          "raw_price": "240"
+        },
+        {
+          "name": "Chilli Masrum",
+          "normalized_name": "Chilli Mushroom",
+          "portion": null,
+          "price": 280,
+          "raw_price": "280"
+        },
+        {
+          "name": "Paneer Schezwan Style",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 260,
+          "raw_price": "260"
+        }
+      ]
+    },
+    {
+      "id": "main-course-chicken",
+      "printed_title": "MAIN COURSE- CHICKEN",
+      "parent_category": null,
+      "source_image": "menu-001.jpeg",
+      "column": "left",
+      "items": [
+        {
+          "name": "Lemon Honey Chicken",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 270,
+          "raw_price": "270"
+        },
+        {
+          "name": "Chilly Chicken",
+          "normalized_name": "Chilli Chicken",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 270,
+          "raw_price": "270"
+        },
+        {
+          "name": "Garlic Chicken",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 250,
+          "raw_price": "250"
+        },
+        {
+          "name": "Chicken Manchurian",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 290,
+          "raw_price": "290"
+        },
+        {
+          "name": "Chicken In Chilly Oyster Sauce",
+          "normalized_name": "Chicken in Chilli Oyster Sauce",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 290,
+          "raw_price": "290"
+        },
+        {
+          "name": "Chicken Schezwan Style",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 270,
+          "raw_price": "270"
+        },
+        {
+          "name": "Chicken In HongKong style",
+          "normalized_name": "Chicken in Hong Kong Style",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 300,
+          "raw_price": "300"
+        },
+        {
+          "name": "Hot Garlic Chicken",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 300,
+          "raw_price": "300"
+        }
+      ]
+    },
+    {
+      "id": "main-course-fish",
+      "printed_title": "MAIN COURSE- FISH",
+      "parent_category": null,
+      "source_image": "menu-001.jpeg",
+      "column": "left",
+      "items": [
+        {
+          "name": "Garlic Fish",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 400,
+          "raw_price": "400"
+        },
+        {
+          "name": "Chili Fish",
+          "normalized_name": "Chilli Fish",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 420,
+          "raw_price": "420"
+        },
+        {
+          "name": "Manchurian Fish",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 430,
+          "raw_price": "430"
+        },
+        {
+          "name": "Hot Garlic Fish",
+          "portion": "8 pcs",
+          "raw_portion": "(8 pcs)",
+          "pieces": 8,
+          "price": 450,
+          "raw_price": "450"
+        }
+      ]
+    },
+    {
+      "id": "fried-rice",
+      "printed_title": "FRIED RICE",
+      "parent_category": null,
+      "source_image": "menu-001.jpeg",
+      "column": "right",
+      "items": [
+        {
+          "name": "Fried Rice",
+          "printed_name": "Fried Rice (Veg./Egg/Chi/Mix/Prawn)",
+          "portion": null,
+          "price": null,
+          "raw_price": "190/220/280",
+          "options": ["Veg.", "Egg", "Chi", "Mix", "Prawn"],
+          "price_tiers": [190, 220, 280],
+          "price_groups_inferred": [
+            { "options": ["Veg.", "Egg"], "color": "green", "price": 190, "inferred": true },
+            { "options": ["Chi"], "color": "red", "price": 220, "inferred": true },
+            { "options": ["Mix", "Prawn"], "color": "dark_blue", "price": 280, "inferred": true }
+          ]
+        },
+        {
+          "name": "Sehezan Fried Rice",
+          "normalized_name": "Schezwan Fried Rice",
+          "printed_name": "Sehezan Fried Rice (Veg/Egg/Chi/Mix/Prawn)",
+          "portion": null,
+          "price": null,
+          "raw_price": "200/230/290",
+          "options": ["Veg", "Egg", "Chi", "Mix", "Prawn"],
+          "price_tiers": [200, 230, 290],
+          "price_groups_inferred": [
+            { "options": ["Veg", "Egg"], "color": "green", "price": 200, "inferred": true },
+            { "options": ["Chi"], "color": "red", "price": 230, "inferred": true },
+            { "options": ["Mix", "Prawn"], "color": "dark_blue", "price": 290, "inferred": true }
+          ]
+        },
+        {
+          "name": "Ginger Capsicum Fried Rice",
+          "printed_name": "Ginger Capsicum Fried Rice (Veg/Egg/Chi/Mix/Prawn)",
+          "portion": null,
+          "price": null,
+          "raw_price": "200/230/290",
+          "options": ["Veg", "Egg", "Chi", "Mix", "Prawn"],
+          "price_tiers": [200, 230, 290],
+          "price_groups_inferred": [
+            { "options": ["Veg", "Egg"], "color": "green", "price": 200, "inferred": true },
+            { "options": ["Chi"], "color": "red", "price": 230, "inferred": true },
+            { "options": ["Mix", "Prawn"], "color": "dark_blue", "price": 290, "inferred": true }
+          ]
+        },
+        {
+          "name": "Onion Mushroom Fried Rice",
+          "printed_name": "Onion Mushroom Fried Rice (Veg/Egg/Chi/Mix/Prawn)",
+          "portion": null,
+          "price": null,
+          "raw_price": "200/240/300",
+          "options": ["Veg", "Egg", "Chi", "Mix", "Prawn"],
+          "price_tiers": [200, 240, 300],
+          "price_groups_inferred": [
+            { "options": ["Veg", "Egg"], "color": "green", "price": 200, "inferred": true },
+            { "options": ["Chi"], "color": "red", "price": 240, "inferred": true },
+            { "options": ["Mix", "Prawn"], "color": "dark_blue", "price": 300, "inferred": true }
+          ]
+        },
+        {
+          "name": "Burn Garlic Coriander Fried Rice",
+          "normalized_name": "Burnt Garlic Coriander Fried Rice",
+          "printed_name": "Burn Garlic Coriander Fried Rice (Veg/Egg/Chi/Mix/Prawn)",
+          "portion": null,
+          "price": null,
+          "raw_price": "200/230/280",
+          "options": ["Veg", "Egg", "Chi", "Mix", "Prawn"],
+          "price_tiers": [200, 230, 280],
+          "price_groups_inferred": [
+            { "options": ["Veg", "Egg"], "color": "green", "price": 200, "inferred": true },
+            { "options": ["Chi"], "color": "red", "price": 230, "inferred": true },
+            { "options": ["Mix", "Prawn"], "color": "dark_blue", "price": 280, "inferred": true }
+          ]
+        },
+        {
+          "name": "Singapore Fried Rice",
+          "printed_name": "Singapore Fried Rice (Veg/Egg/Chi/Mix/Prawn)",
+          "portion": null,
+          "price": null,
+          "raw_price": "220/250/300",
+          "options": ["Veg", "Egg", "Chi", "Mix", "Prawn"],
+          "price_tiers": [220, 250, 300],
+          "price_groups_inferred": [
+            { "options": ["Veg", "Egg"], "color": "green", "price": 220, "inferred": true },
+            { "options": ["Chi"], "color": "red", "price": 250, "inferred": true },
+            { "options": ["Mix", "Prawn"], "color": "dark_blue", "price": 300, "inferred": true }
+          ]
+        },
+        {
+          "name": "Malaysian Fried Ric",
+          "normalized_name": "Malaysian Fried Rice",
+          "printed_name": "Malaysian Fried Ric (Veg/Egg/Chi/Mix/Prawn)",
+          "portion": null,
+          "price": null,
+          "raw_price": "220/250/310",
+          "options": ["Veg", "Egg", "Chi", "Mix", "Prawn"],
+          "price_tiers": [220, 250, 310],
+          "price_groups_inferred": [
+            { "options": ["Veg", "Egg"], "color": "green", "price": 220, "inferred": true },
+            { "options": ["Chi"], "color": "red", "price": 250, "inferred": true },
+            { "options": ["Mix", "Prawn"], "color": "dark_blue", "price": 310, "inferred": true }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gravy-noodles",
+      "printed_title": "GRAVY NOODLES",
+      "parent_category": null,
+      "source_image": "menu-001.jpeg",
+      "column": "right",
+      "items": [
+        {
+          "name": "Cantonese Noodles",
+          "printed_name": "Cantonese Noodles (Veg/Egg/Chi/Mix/Prawn)",
+          "portion": null,
+          "price": null,
+          "raw_price": "240/280/320",
+          "options": ["Veg", "Egg", "Chi", "Mix", "Prawn"],
+          "price_tiers": [240, 280, 320],
+          "price_groups_inferred": [
+            { "options": ["Veg", "Egg"], "color": "green", "price": 240, "inferred": true },
+            { "options": ["Chi"], "color": "red", "price": 280, "inferred": true },
+            { "options": ["Mix", "Prawn"], "color": "dark_blue", "price": 320, "inferred": true }
+          ]
+        },
+        {
+          "name": "Pan Fried Noodles",
+          "printed_name": "Pan Fried Noodles (Veg/Egg/Chi/Mix/Prawn)",
+          "portion": null,
+          "price": null,
+          "raw_price": "250/280/300",
+          "options": ["Veg", "Egg", "Chi", "Mix", "Prawn"],
+          "price_tiers": [250, 280, 300],
+          "price_groups_inferred": [
+            { "options": ["Veg", "Egg"], "color": "green", "price": 250, "inferred": true },
+            { "options": ["Chi"], "color": "red", "price": 280, "inferred": true },
+            { "options": ["Mix", "Prawn"], "color": "dark_blue", "price": 300, "inferred": true }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hakka-noodles",
+      "printed_title": "HAKKA NOODLES",
+      "parent_category": null,
+      "source_image": "menu-001.jpeg",
+      "column": "right",
+      "items": [
+        {
+          "name": "Hakka Noodl",
+          "normalized_name": "Hakka Noodles",
+          "printed_name": "Hakka Noodl (Veg/Egg/Chi/Mix/Prawn)",
+          "portion": null,
+          "price": null,
+          "raw_price": "180/200/240",
+          "options": ["Veg", "Egg", "Chi", "Mix", "Prawn"],
+          "price_tiers": [180, 200, 240],
+          "price_groups_inferred": [
+            { "options": ["Veg", "Egg"], "color": "green", "price": 180, "inferred": true },
+            { "options": ["Chi"], "color": "red", "price": 200, "inferred": true },
+            { "options": ["Mix", "Prawn"], "color": "dark_blue", "price": 240, "inferred": true }
+          ]
+        },
+        {
+          "name": "Chilli Garlic Noodles",
+          "printed_name": "Chilli Garlic Noodles (Veg/Egg/Chi/Mix/Prawn)",
+          "portion": null,
+          "price": null,
+          "raw_price": "180/220/250",
+          "options": ["Veg", "Egg", "Chi", "Mix", "Prawn"],
+          "price_tiers": [180, 220, 250],
+          "price_groups_inferred": [
+            { "options": ["Veg", "Egg"], "color": "green", "price": 180, "inferred": true },
+            { "options": ["Chi"], "color": "red", "price": 220, "inferred": true },
+            { "options": ["Mix", "Prawn"], "color": "dark_blue", "price": 250, "inferred": true }
+          ]
+        },
+        {
+          "name": "Schezwan Noodles",
+          "printed_name": "Schezwan Noodles (Veg/Egg/Chi/Mix/Prawn)",
+          "portion": null,
+          "price": null,
+          "raw_price": "180/230/260",
+          "options": ["Veg", "Egg", "Chi", "Mix", "Prawn"],
+          "price_tiers": [180, 230, 260],
+          "price_groups_inferred": [
+            { "options": ["Veg", "Egg"], "color": "green", "price": 180, "inferred": true },
+            { "options": ["Chi"], "color": "red", "price": 230, "inferred": true },
+            { "options": ["Mix", "Prawn"], "color": "dark_blue", "price": 260, "inferred": true }
+          ]
+        },
+        {
+          "name": "Hongkong Noodles",
+          "normalized_name": "Hong Kong Noodles",
+          "printed_name": "Hongkong Noodles (Veg/Egg/Chi/Mix/Prawn)",
+          "portion": null,
+          "price": null,
+          "raw_price": "180/240/260",
+          "options": ["Veg", "Egg", "Chi", "Mix", "Prawn"],
+          "price_tiers": [180, 240, 260],
+          "price_groups_inferred": [
+            { "options": ["Veg", "Egg"], "color": "green", "price": 180, "inferred": true },
+            { "options": ["Chi"], "color": "red", "price": 240, "inferred": true },
+            { "options": ["Mix", "Prawn"], "color": "dark_blue", "price": 260, "inferred": true }
+          ]
+        },
+        {
+          "name": "Singapore Noodles",
+          "printed_name": "Singapore Noodles (Veg/Egg/Chi/Mix/Prawn)",
+          "portion": null,
+          "price": null,
+          "raw_price": "220/240/260",
+          "options": ["Veg", "Egg", "Chi", "Mix", "Prawn"],
+          "price_tiers": [220, 240, 260],
+          "price_groups_inferred": [
+            { "options": ["Veg", "Egg"], "color": "green", "price": 220, "inferred": true },
+            { "options": ["Chi"], "color": "red", "price": 240, "inferred": true },
+            { "options": ["Mix", "Prawn"], "color": "dark_blue", "price": 260, "inferred": true }
+          ]
+        },
+        {
+          "name": "Malaysian Noodles",
+          "printed_name": "Malaysian Noodles (Veg/Egg/Chi/Mix/Prawn)",
+          "portion": null,
+          "price": null,
+          "raw_price": "230/250/280",
+          "options": ["Veg", "Egg", "Chi", "Mix", "Prawn"],
+          "price_tiers": [230, 250, 280],
+          "price_groups_inferred": [
+            { "options": ["Veg", "Egg"], "color": "green", "price": 230, "inferred": true },
+            { "options": ["Chi"], "color": "red", "price": 250, "inferred": true },
+            { "options": ["Mix", "Prawn"], "color": "dark_blue", "price": 280, "inferred": true }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rice-and-pulao",
+      "printed_title": "RICE & PULO",
+      "normalized_title": "RICE & PULAO",
+      "parent_category": null,
+      "source_image": "menu-001.jpeg",
+      "column": "right",
+      "items": [
+        {
+          "name": "Steam Rice",
+          "portion": null,
+          "price": 110,
+          "raw_price": "110"
+        },
+        {
+          "name": "Jeera Rice",
+          "portion": null,
+          "price": 160,
+          "raw_price": "160"
+        },
+        {
+          "name": "Peas Pulao",
+          "portion": null,
+          "price": 170,
+          "raw_price": "170"
+        },
+        {
+          "name": "Vegetables Pulao",
+          "portion": null,
+          "price": 200,
+          "raw_price": "200"
+        },
+        {
+          "name": "Kashmiri Pulao",
+          "portion": null,
+          "price": 280,
+          "raw_price": "280"
+        },
+        {
+          "name": "Sultani Pulao",
+          "portion": null,
+          "price": 290,
+          "raw_price": "290"
+        },
+        {
+          "name": "Yakhni Pulao",
+          "portion": null,
+          "price": 350,
+          "raw_price": "350"
+        },
+        {
+          "name": "Paneer Pulao",
+          "portion": null,
+          "price": 220,
+          "raw_price": "220"
+        }
+      ]
+    },
+    {
+      "id": "indian-vegetable",
+      "printed_title": "NDIAN VEGETABLE",
+      "normalized_title": "INDIAN VEGETABLE",
+      "parent_category": null,
+      "source_image": "menu-001.jpeg",
+      "column": "right",
+      "items": [
+        {
+          "name": "Mixed Veg. Curry",
+          "portion": null,
+          "price": 240,
+          "raw_price": "240"
+        },
+        {
+          "name": "Paneer Butter Masala",
+          "portion": null,
+          "price": 250,
+          "raw_price": "250"
+        },
+        {
+          "name": "Paneer Do piyaza",
+          "normalized_name": "Paneer Do Piyaza",
+          "portion": "6 pc.",
+          "raw_portion": "6 pc.",
+          "pieces": 6,
+          "price": 250,
+          "raw_price": "250"
+        },
+        {
+          "name": "Kadai Paneer",
+          "portion": "6 pc.",
+          "raw_portion": "6 pc.",
+          "pieces": 6,
+          "price": 250,
+          "raw_price": "250"
+        },
+        {
+          "name": "Matar Paneer",
+          "portion": null,
+          "price": 240,
+          "raw_price": "240"
+        },
+        {
+          "name": "Sahi Paneer",
+          "normalized_name": "Shahi Paneer",
+          "portion": "6 pc.",
+          "raw_portion": "6 pc.",
+          "pieces": 6,
+          "price": 250,
+          "raw_price": "250"
+        },
+        {
+          "name": "Baby Corn with Mushroom Masala",
+          "portion": null,
+          "price": 250,
+          "raw_price": "250"
+        },
+        {
+          "name": "Matar paneer with Mushroom",
+          "normalized_name": "Matar Paneer with Mushroom",
+          "portion": null,
+          "price": 250,
+          "raw_price": "250"
+        },
+        {
+          "name": "Jhal Pyagi",
+          "portion": null,
+          "price": 260,
+          "raw_price": "260"
+        },
+        {
+          "name": "Alu Gobi Tomato",
+          "portion": null,
+          "price": 200,
+          "raw_price": "200"
+        }
+      ]
+    },
+    {
+      "id": "dal",
+      "printed_title": "DAL",
+      "parent_category": null,
+      "source_image": "menu-001.jpeg",
+      "column": "right",
+      "items": [
+        {
+          "name": "Dal Butter Fry",
+          "portion": null,
+          "price": 180,
+          "raw_price": "180"
+        },
+        {
+          "name": "Dal Amritsar",
+          "portion": null,
+          "price": 200,
+          "raw_price": "200"
+        }
+      ]
+    },
+    {
+      "id": "mocktail",
+      "printed_title": "MOCKTAIL",
+      "parent_category": null,
+      "source_image": "menu-002.jpeg",
+      "column": "single",
+      "items": [
+        {
+          "name": "Blue Lagoon",
+          "portion": null,
+          "price": 120,
+          "raw_price": "120"
+        },
+        {
+          "name": "Virgin Mojito",
+          "portion": null,
+          "price": 130,
+          "raw_price": "130"
+        },
+        {
+          "name": "Blossom",
+          "printed_name": "Blossom (Mango/Orange/Pineapple/Strwberry)",
+          "options": ["Mango", "Orange", "Pineapple", "Strwberry"],
+          "normalized_options": ["Mango", "Orange", "Pineapple", "Strawberry"],
+          "portion": null,
+          "price": 170,
+          "raw_price": "170"
+        },
+        {
+          "name": "Cold Coffee",
+          "portion": null,
+          "price": 150,
+          "raw_price": "150"
+        },
+        {
+          "name": "Hot Coffee",
+          "portion": null,
+          "price": 80,
+          "raw_price": "80"
+        },
+        {
+          "name": "Lassi",
+          "portion": null,
+          "price": 140,
+          "raw_price": "140"
+        },
+        {
+          "name": "Masala Cold Drinks",
+          "portion": null,
+          "price": 60,
+          "raw_price": "60"
+        },
+        {
+          "name": "Lime Soda",
+          "portion": null,
+          "price": 60,
+          "raw_price": "60"
+        }
+      ]
+    },
+    {
+      "id": "ice-cream",
+      "printed_title": "ICE-CREEM",
+      "normalized_title": "ICE-CREAM",
+      "parent_category": null,
+      "source_image": "menu-002.jpeg",
+      "column": "single",
+      "items": [
+        {
+          "name": "Tutti Frutti Ice-Cream",
+          "portion": null,
+          "price": 200,
+          "raw_price": "200"
+        },
+        {
+          "name": "Spl. Ice-Cream",
+          "portion": null,
+          "price": 160,
+          "raw_price": "160"
+        },
+        {
+          "name": "Ice-Cream",
+          "printed_name": "Ice-Cream (Butter Scotch, Vanila, Chocklate",
+          "options": ["Butter Scotch", "Vanila", "Chocklate"],
+          "normalized_options": ["Butter Scotch", "Vanilla", "Chocolate"],
+          "portion": null,
+          "price": 80,
+          "raw_price": "80"
+        }
+      ]
+    },
+    {
+      "id": "chicken",
+      "printed_title": "CHICKEN",
+      "parent_category": null,
+      "source_image": "menu-003.jpeg",
+      "column": "left",
+      "items": [
+        {
+          "name": "Chicken Kasha",
+          "portion": "4 pc.",
+          "raw_portion": "4 pc.",
+          "pieces": 4,
+          "price": 240,
+          "raw_price": "240"
+        },
+        {
+          "name": "Chicken Do Piyaza",
+          "portion": "4 pc.",
+          "raw_portion": "4 pc.",
+          "pieces": 4,
+          "price": 260,
+          "raw_price": "260"
+        },
+        {
+          "name": "Chicken Bharta",
+          "portion": null,
+          "price": 270,
+          "raw_price": "270"
+        },
+        {
+          "name": "Chicken Butter Masala",
+          "portion": "4 pc.",
+          "raw_portion": "4 pc.",
+          "pieces": 4,
+          "price": 280,
+          "raw_price": "280"
+        },
+        {
+          "name": "Chicken Reshmi Butter Masala",
+          "portion": "6 pc.",
+          "raw_portion": "6 pc.",
+          "pieces": 6,
+          "price": 320,
+          "raw_price": "320"
+        },
+        {
+          "name": "Chicken Tikka Butter Masala",
+          "portion": "6 pc.",
+          "raw_portion": "6 pc.",
+          "pieces": 6,
+          "price": 300,
+          "raw_price": "300"
+        },
+        {
+          "name": "Kadai Chicken",
+          "portion": "4 pc.",
+          "raw_portion": "4 pc.",
+          "pieces": 4,
+          "price": 260,
+          "raw_price": "260"
+        },
+        {
+          "name": "Chicken Duckbangalo",
+          "portion": "4 pc.",
+          "raw_portion": "4 pc.",
+          "pieces": 4,
+          "price": 280,
+          "raw_price": "280"
+        },
+        {
+          "name": "Chicken Masala",
+          "portion": "4 pc.",
+          "raw_portion": "4 pc.",
+          "pieces": 4,
+          "price": 280,
+          "raw_price": "280"
+        },
+        {
+          "name": "Handi Chicken",
+          "portion": "4 pc.",
+          "raw_portion": "4 pc.",
+          "pieces": 4,
+          "price": 300,
+          "raw_price": "300"
+        },
+        {
+          "name": "Balti Chicken",
+          "portion": "4 pc.",
+          "raw_portion": "4 pc.",
+          "pieces": 4,
+          "price": 280,
+          "raw_price": "280"
+        },
+        {
+          "name": "Chicken Lababdar",
+          "portion": "4 pc.",
+          "raw_portion": "4 pc.",
+          "pieces": 4,
+          "price": 330,
+          "raw_price": "330"
+        },
+        {
+          "name": "Chicken Patiyal",
+          "portion": "4 pc.",
+          "raw_portion": "4 pc.",
+          "pieces": 4,
+          "price": 370,
+          "raw_price": "370"
+        }
+      ]
+    },
+    {
+      "id": "mutton",
+      "printed_title": "MUTTON",
+      "parent_category": null,
+      "source_image": "menu-003.jpeg",
+      "column": "left",
+      "items": [
+        {
+          "name": "Mutton Kasha",
+          "portion": "2 pc.",
+          "raw_portion": "2 pc.",
+          "pieces": 2,
+          "price": 300,
+          "raw_price": "300"
+        },
+        {
+          "name": "Mutton Do Piyaza",
+          "portion": "2 pc.",
+          "raw_portion": "2 pc.",
+          "pieces": 2,
+          "price": 320,
+          "raw_price": "320"
+        },
+        {
+          "name": "Kadai Mutton",
+          "portion": "2 pc.",
+          "raw_portion": "2 pc.",
+          "pieces": 2,
+          "price": 320,
+          "raw_price": "320"
+        },
+        {
+          "name": "Mutton Dakbanglow",
+          "portion": "2 pc.",
+          "raw_portion": "2 pc.",
+          "pieces": 2,
+          "price": 340,
+          "raw_price": "340"
+        },
+        {
+          "name": "Handi Mutton",
+          "portion": "2 pc.",
+          "raw_portion": "2 pc.",
+          "pieces": 2,
+          "price": 350,
+          "raw_price": "350"
+        }
+      ]
+    },
+    {
+      "id": "fish",
+      "printed_title": "FISH",
+      "parent_category": null,
+      "source_image": "menu-003.jpeg",
+      "column": "left",
+      "items": [
+        {
+          "name": "Fish Curry (Katla)",
+          "portion": "1 pc",
+          "raw_portion": "1pc",
+          "pieces": 1,
+          "price": 120,
+          "raw_price": "120"
+        },
+        {
+          "name": "Fish Do Piaza (Vetki)",
+          "portion": "1 pc",
+          "raw_portion": "1pc",
+          "pieces": 1,
+          "price": 220,
+          "raw_price": "220"
+        },
+        {
+          "name": "Fish Punjabi Masala (Vetki)",
+          "portion": "1 pc",
+          "raw_portion": "1pc",
+          "pieces": 1,
+          "price": 260,
+          "raw_price": "260"
+        },
+        {
+          "name": "Fish Butter Masala (Vetki)",
+          "portion": "1 pc",
+          "raw_portion": "1pc",
+          "pieces": 1,
+          "price": 280,
+          "raw_price": "280"
+        }
+      ]
+    },
+    {
+      "id": "biriyani",
+      "printed_title": "BIRIYANI",
+      "parent_category": null,
+      "source_image": "menu-003.jpeg",
+      "column": "left",
+      "items": [
+        {
+          "name": "Chicken Biriyani",
+          "portion": null,
+          "price": 150,
+          "raw_price": "150"
+        },
+        {
+          "name": "Mutton Biriyani",
+          "portion": null,
+          "price": 200,
+          "raw_price": "200"
+        },
+        {
+          "name": "Special Biriyani Chicken",
+          "portion": null,
+          "price": 220,
+          "raw_price": "220"
+        },
+        {
+          "name": "Mutton Biriyani Special",
+          "portion": null,
+          "price": 300,
+          "raw_price": "300"
+        }
+      ]
+    },
+    {
+      "id": "tandoor-veg",
+      "printed_title": "VEG",
+      "parent_category": "TANDOOR",
+      "source_image": "menu-003.jpeg",
+      "column": "right",
+      "items": [
+        {
+          "name": "Tandoori Mushroom",
+          "portion": null,
+          "price": 250,
+          "raw_price": "250"
+        },
+        {
+          "name": "Paneer Tikka Kabab",
+          "portion": "6 pc.",
+          "raw_portion": "6 pc.",
+          "pieces": 6,
+          "price": 220,
+          "raw_price": "220"
+        },
+        {
+          "name": "Paneer Achari Tikka",
+          "portion": "6 pc.",
+          "raw_portion": "6 pc.",
+          "pieces": 6,
+          "price": 240,
+          "raw_price": "240"
+        },
+        {
+          "name": "Hyderabadi Paneer",
+          "portion": "6 pc.",
+          "raw_portion": "6 pc.",
+          "pieces": 6,
+          "price": 260,
+          "raw_price": "260"
+        }
+      ]
+    },
+    {
+      "id": "tandoor-chicken",
+      "printed_title": "CHICKEN",
+      "parent_category": "TANDOOR",
+      "source_image": "menu-003.jpeg",
+      "column": "right",
+      "items": [
+        {
+          "name": "Tandoori Chicken Full",
+          "portion": null,
+          "price": 400,
+          "raw_price": "400"
+        },
+        {
+          "name": "Tandoori Chicken Half",
+          "portion": null,
+          "price": 250,
+          "raw_price": "250"
+        },
+        {
+          "name": "Chicken Reshmi Kabab",
+          "portion": "6 pc.",
+          "raw_portion": "6 pc.",
+          "pieces": 6,
+          "price": 290,
+          "raw_price": "290"
+        },
+        {
+          "name": "Chicken Tikka Kabab",
+          "portion": "6 pc.",
+          "raw_portion": "6 pc.",
+          "pieces": 6,
+          "price": 280,
+          "raw_price": "280"
+        },
+        {
+          "name": "Gondhoraj Chicken",
+          "portion": "6 pc.",
+          "raw_portion": "6 pc.",
+          "pieces": 6,
+          "price": 300,
+          "raw_price": "300"
+        },
+        {
+          "name": "Junglee Kabab",
+          "portion": "6 pc.",
+          "raw_portion": "6 pc.",
+          "pieces": 6,
+          "price": 290,
+          "raw_price": "290"
+        },
+        {
+          "name": "Chicken Seekh Kabab",
+          "portion": "6 pc.",
+          "raw_portion": "6 pc.",
+          "pieces": 6,
+          "price": 260,
+          "raw_price": "260"
+        },
+        {
+          "name": "Garlic Kabab",
+          "portion": "6 pc.",
+          "raw_portion": "6 pc.",
+          "pieces": 6,
+          "price": 270,
+          "raw_price": "270"
+        },
+        {
+          "name": "Tandoori Platter",
+          "portion": "6 pc.",
+          "raw_portion": "6 pc.",
+          "pieces": 6,
+          "price": 350,
+          "raw_price": "350"
+        },
+        {
+          "name": "Floresta Special Kabab",
+          "portion": "6 pc.",
+          "raw_portion": "6 pc.",
+          "pieces": 6,
+          "price": 300,
+          "raw_price": "300"
+        }
+      ]
+    },
+    {
+      "id": "tandoor-fish",
+      "printed_title": "FISH",
+      "parent_category": "TANDOOR",
+      "source_image": "menu-003.jpeg",
+      "column": "right",
+      "items": [
+        {
+          "name": "Fish Tikka Kabab",
+          "portion": "6 pc.",
+          "raw_portion": "6 pc.",
+          "pieces": 6,
+          "price": 400,
+          "raw_price": "400"
+        },
+        {
+          "name": "Fish Achari Tikka Kabab",
+          "portion": "6 pc.",
+          "raw_portion": "6 pc.",
+          "pieces": 6,
+          "price": 420,
+          "raw_price": "420"
+        },
+        {
+          "name": "Ajwaini Fish Tikka Kabab",
+          "portion": "6 pc.",
+          "raw_portion": "6 pc.",
+          "pieces": 6,
+          "price": 430,
+          "raw_price": "430"
+        },
+        {
+          "name": "Gandhoraj Fish Tikka Kabab",
+          "portion": "6 pc.",
+          "raw_portion": "6 pc.",
+          "pieces": 6,
+          "price": 450,
+          "raw_price": "450"
+        }
+      ]
+    },
+    {
+      "id": "roti-and-naan",
+      "printed_title": "ROTI & NUN",
+      "normalized_title": "ROTI & NAAN",
+      "parent_category": null,
+      "source_image": "menu-003.jpeg",
+      "column": "right",
+      "items": [
+        {
+          "name": "Tandoori Rooti",
+          "normalized_name": "Tandoori Roti",
+          "portion": null,
+          "price": 30,
+          "raw_price": "30"
+        },
+        {
+          "name": "Tandoori Butter Roti",
+          "portion": null,
+          "price": 35,
+          "raw_price": "35"
+        },
+        {
+          "name": "Plain Naan",
+          "portion": null,
+          "price": 45,
+          "raw_price": "45"
+        },
+        {
+          "name": "Butter Naan",
+          "portion": null,
+          "price": 55,
+          "raw_price": "55"
+        },
+        {
+          "name": "Garlic Naan",
+          "portion": null,
+          "price": 65,
+          "raw_price": "65"
+        },
+        {
+          "name": "Masala Kulcha",
+          "portion": null,
+          "price": 90,
+          "raw_price": "90"
+        },
+        {
+          "name": "Amritsari Kulcha",
+          "portion": null,
+          "price": 110,
+          "raw_price": "110"
+        },
+        {
+          "name": "Lachha Naan",
+          "portion": null,
+          "price": 60,
+          "raw_price": "60"
+        },
+        {
+          "name": "Lachha Paratha",
+          "portion": null,
+          "price": 70,
+          "raw_price": "70"
+        },
+        {
+          "name": "Paneer Kulcha",
+          "portion": null,
+          "price": 70,
+          "raw_price": "70"
+        },
+        {
+          "name": "Cheese Garlic Naan",
+          "portion": null,
+          "price": 140,
+          "raw_price": "140"
+        }
+      ]
+    },
+    {
+      "id": "salad-raita-papad",
+      "printed_title": "SALAD/RAITA/PAPAD",
+      "parent_category": null,
+      "source_image": "menu-003.jpeg",
+      "column": "right",
+      "items": [
+        {
+          "name": "Fresh Green Salad",
+          "portion": null,
+          "price": 100,
+          "raw_price": "100"
+        },
+        {
+          "name": "Fresh Onion Salad",
+          "portion": null,
+          "price": 70,
+          "raw_price": "70"
+        },
+        {
+          "name": "Cucumber Salad",
+          "portion": null,
+          "price": 80,
+          "raw_price": "80"
+        },
+        {
+          "name": "Roasted Papad",
+          "portion": "2 pc.",
+          "raw_portion": "2 pc.",
+          "pieces": 2,
+          "price": 50,
+          "raw_price": "50"
+        },
+        {
+          "name": "Masala Papad",
+          "portion": "2 pc.",
+          "raw_portion": "2 pc.",
+          "pieces": 2,
+          "price": 70,
+          "raw_price": "70"
+        },
+        {
+          "name": "Mixed Raita",
+          "portion": null,
+          "price": 130,
+          "raw_price": "130"
+        },
+        {
+          "name": "Pineapple Raita",
+          "portion": null,
+          "price": 150,
+          "raw_price": "150"
+        },
+        {
+          "name": "Plain Curd",
+          "portion": null,
+          "price": 80,
+          "raw_price": "80"
+        }
+      ]
+    },
+    {
+      "id": "beverage",
+      "printed_title": "BEVERAGE",
+      "parent_category": null,
+      "source_image": "menu-003.jpeg",
+      "column": "right",
+      "items": [
+        {
+          "name": "Mineral Water",
+          "portion": "1 lt./2 lt.",
+          "raw_portion": "1 lt./2 lt.",
+          "price": null,
+          "raw_price": "20/30",
+          "variants": [
+            { "label": "1 lt.", "price": 20 },
+            { "label": "2 lt.", "price": 30 }
+          ]
+        },
+        {
+          "name": "Soft Drink",
+          "portion": null,
+          "price": 60,
+          "raw_price": "60"
+        },
+        {
+          "name": "Fresh Lime Soda",
+          "portion": null,
+          "price": 60,
+          "raw_price": "60"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+/* Design tokens and base styles shared by the public site and the admin portal */
+@import "../../../../packages/shared/src/styles/globals.css";
+@source "../";

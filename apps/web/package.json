@@ -1,0 +1,21 @@
+{
+  "name": "@floresta/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Floresta's public website (storefront, ordering, bookings).",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "next typegen && tsc --noEmit"
+  },
+  "dependencies": {
+    "@floresta/shared": "0.1.0",
+    "lucide-react": "^1.87.0",
+    "next": "16.5.0",
+    "postgres": "^4.2.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1"
+  }
+}
