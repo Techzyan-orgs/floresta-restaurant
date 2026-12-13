@@ -17,6 +17,8 @@ const Input = z.strictObject({
   discount_type: z.enum(["none", "flat", "percentage"]),
   discount_value: z.number().min(0).max(1_000_000).nullable(),
   discount_reason: OptionalText(200),
+  /** A running offer (database 1.24.0 checks it and works out the discount) */
+  offer_id: z.uuid().optional(),
   extra_charges: z
     .array(z.strictObject({ type: z.enum(["delivery", "packaging", "service", "other"]), label: z.string().max(60).optional(), amount: z.number().min(0).max(100_000) }))
     .max(5),

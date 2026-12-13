@@ -16,7 +16,7 @@ import { SESSION_COOKIE, cookieOptions, sessionExpired, unsealSession } from "@/
  *    scripts this app sends (and the scripts they load, e.g. Turnstile) can run; no
  *    inline script without the nonce, no eval, no plugins, no framing.
  */
-const PUBLIC_PAGES = /^\/admin\/(login|reset)\/?$/;
+const PUBLIC_PAGES = /^\/admin\/login\/?$/;
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;

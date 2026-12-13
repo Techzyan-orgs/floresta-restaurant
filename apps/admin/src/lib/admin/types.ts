@@ -12,6 +12,15 @@ export interface OrderItemRow {
   unit_price: number;
   quantity: number;
   line_total: number;
+  /** SAC / HSN code of the line (custom orders, migration 0025) */
+  sac?: string | null;
+}
+
+/** Business customer on the bill (migration 0025) */
+export interface BuyerDetails {
+  name: string;
+  gstin?: string;
+  address?: string;
 }
 
 export interface OrderRow {
@@ -49,19 +58,40 @@ export interface OrderRow {
     /** When "Generate bill" issued the number (bills on demand, migration 0023) */
     invoice_at?: string;
     /** Custom orders (0023): what the bill is for and the free name/value fields */
-    custom?: { category: string; fields: { label: string; value: string }[] };
+    custom?: { category: string; fields: { label: string; value: string }[]; bill_type?: BillType; /** Printed on the bill (1.25.0) */ details?: string };
+    /** Business customer (0025): printed on the tax invoice, locked once issued */
+    buyer?: BuyerDetails;
+    /** Credit notes issued against this invoice so far (0025) */
+    credited?: number;
     /** Part payments (0023): total received so far (absent = none recorded) */
     amount_paid?: number;
   } | null;
   created_at: string;
   status_updated_at: string;
   order_items?: OrderItemRow[];
+  /** Goes up on every change (migration 0027); sent back so a change from an old screen is refused */
+  version?: number;
 }
 
 export const ORDER_COLUMNS =
   "id, order_ref, order_number, customer_name, customer_phone, order_type, delivery_address, notes, status, payment_mode, payment_status, subtotal, discount_amount, tax_amount, total, coupon_code, source, attributes, created_at, status_updated_at";
 
-export const ORDER_WITH_ITEMS = `${ORDER_COLUMNS}, order_items(id, item_name, variant_label, diet, unit_price, quantity, line_total)`;
+/** "*" and order_items(*): pick up columns (orders.version, 0027) added later (sac, 0025) without failing on a database that doesn't have them yet */
+export const ORDER_WITH_ITEMS = `*, order_items(*)`;
+
+export type BillType = "restaurant" | "room" | "other";
+
+/** A credit note against an issued invoice (migration 0025) */
+export interface CreditNoteRow {
+  id: string;
+  note_no: string;
+  invoice_no: string;
+  reason: string;
+  amount: number;
+  gst: { taxable: number; cgst: number; sgst: number; rates?: { rate: number; taxable: number; cgst: number; sgst: number }[] };
+  created_by_name: string | null;
+  created_at: string;
+}
 
 export interface Workflow {
   statuses: string[];
@@ -142,7 +172,8 @@ export const PAYMENT_MODE_LABEL: Record<OrderRow["payment_mode"], string> = {
   cash: "Cash",
   upi: "UPI",
   card: "Card",
-  online: "Online",
+  // Stored as "online" (unchanged value); shown as "Bank" (bank transfer)
+  online: "Bank",
 };
 
 export interface OfferRow {

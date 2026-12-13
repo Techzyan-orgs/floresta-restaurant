@@ -3,6 +3,7 @@ import { PHOTO_URL } from "@/lib/admin/photoUrl";
 import { adminPost } from "@/lib/server/adminRoute";
 import { cafeId } from "@/lib/server/config";
 import { AdminError, fromDbError } from "@/lib/server/errors";
+import { tryRpc } from "@/lib/server/rpc";
 import { CategoryId, ItemId, VariantId } from "@/lib/server/schemas";
 
 const Price = z.number().min(0).max(99_999.99);
@@ -47,7 +48,10 @@ const Input = z.strictObject({
 });
 
 /**
- * Saves a dish and its options, in the same order as before: the dish must exist before
+ * Saves a dish and its options in ONE database transaction (api.save_menu_item_v1, run
+ * with the member's rights): either everything is saved or nothing is. With an older
+ * database, the separate steps as before, in an order where a failure part-way never
+ * leaves a dish without options: the dish must exist before
  * its options, options are written before dropped ones are deleted (so a failure part-way
  * never leaves a dish without options). Managers and owners; the database allows price
  * changes, new dishes / options and removing options for owners only.
@@ -56,6 +60,15 @@ export const POST = adminPost({ role: "manager", input: Input }, async ({ db, in
   const id = cafeId();
   const { row, variants } = input;
   if (new Set(variants.map((v) => v.id)).size !== variants.length) throw new AdminError(400, "Two options have the same name.", "DUPLICATE_OPTION");
+  // The outlet is needed only for the sold-out switch of an existing dish
+  const outlet = !input.isNew && input.setAvailable !== null ? (await branch()).id : null;
+  const one = await tryRpc(db, "save_menu_item_v1", {
+    p_cafe_id: id,
+    p_branch_id: outlet,
+    p: { isNew: input.isNew, id: input.id, row, available: input.available, sortOrder: input.sortOrder, setAvailable: input.setAvailable, variants },
+  });
+  if (one.ok) return { ok: true };
+
   let step = "";
   const fail = (err: unknown): never => {
     const e = fromDbError(err, `menu save (${step})`);

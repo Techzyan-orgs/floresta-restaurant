@@ -19,18 +19,23 @@ import {
   withIdleLock,
   type AdminSession,
 } from "./session";
+import { newSid, readSessionState, writeSessionState, type SessionState } from "./sessionState";
 import { anonClient, sessionClient, userClient } from "./supabase";
 
 /**
  * THE way every /api/admin route is built (a test fails the build if a route isn't).
  * In this order, before the handler runs:
  *   1. same-site only: Sec-Fetch-Site, and for writes an Origin equal to this host and a JSON body;
- *   2. the encrypted session cookie: present, untampered, within its absolute lifetime;
+ *   2. the encrypted session cookie: present, untampered, within its absolute lifetime, and not
+ *      ended or locked on the server (sessionState.ts: an older copy of the cookie can't undo
+ *      a lock or a sign-out);
  *   3. two-step: a session still waiting for its authenticator code reaches only the code step;
  *   4. idle lock: a locked session reaches only lock-safe routes (alerts, unlock, sign-out);
- *   5. Supabase tokens refreshed when close to expiry; the user re-validated with Supabase Auth
- *      (catches sign-out-everywhere, deleted users) at most every 30 s;
- *   6. membership of THIS cafe and the required role (the database enforces both again);
+ *   5. Supabase tokens refreshed when close to expiry (one refresh at a time per session); the
+ *      user re-validated with Supabase Auth (catches sign-out-everywhere, deleted users) at most
+ *      every 30 s, and on every request through the server-side session state when available;
+ *   6. membership of THIS cafe and the required role (the database enforces both again; a
+ *      removed member or changed role takes effect on the next request);
  *   7. rate limit per person (or per IP for sign-in routes);
  *   8. input checked against a strict schema (unknown fields refused).
  * Errors never expose internals (errors.ts). Responses are never cached.
@@ -93,7 +98,18 @@ function build<I>(method: "GET" | "POST", options: Options<I>, handler: Handler<
   const fn = async (req: NextRequest): Promise<NextResponse> => {
     const requestId = randomUUID().slice(0, 8);
     let cookie: { value: string | null } | null = null; // null = leave the cookie alone
-    const respond = (status: number, body: unknown) => {
+    // What the response leaves behind, to keep the server-side session state in step
+    let startSid: string | null = null;
+    let startUid = "";
+    let state: SessionState | null = null;
+    let finalSession: AdminSession | null | undefined; // undefined = unchanged
+    let current: AdminSession | null = null;
+    const setCookie = (next: AdminSession | null) => {
+      cookie = { value: next ? sealSession(next) : null };
+      finalSession = next;
+    };
+    const respond = async (status: number, body: unknown) => {
+      await syncState();
       const res = NextResponse.json(body, { status, headers: { ...NO_STORE, "X-Request-Id": requestId } });
       if (cookie) {
         if (cookie.value) res.cookies.set(SESSION_COOKIE, cookie.value, cookieOptions(remainingSecondsFor(cookie.value)));
@@ -102,6 +118,15 @@ function build<I>(method: "GET" | "POST", options: Options<I>, handler: Handler<
       return res;
     };
     const fail = (e: AdminError) => respond(e.status, { error: e.message, code: e.code });
+    /** Lock, unlock and sign-out reach the database before the response does. */
+    const syncState = async () => {
+      if (!startSid || !startUid || state?.ended) return;
+      const after = finalSession === undefined ? current : finalSession;
+      if (after === null) return writeSessionState(startSid, startUid, null, true);
+      if (after.sid !== startSid) return; // a new portal session (signed in again)
+      const wasLocked = state ? state.lockedAt !== null : false;
+      if ((after.lockedAt !== null) !== wasLocked) return writeSessionState(startSid, startUid, after.lockedAt, false);
+    };
 
     try {
       if (!portalConfigured() || !sessionConfigured()) throw new AdminError(503, "The admin portal isn't configured yet.", "NOT_CONFIGURED");
@@ -124,10 +149,27 @@ function build<I>(method: "GET" | "POST", options: Options<I>, handler: Handler<
       let session = unsealSession(req.cookies.get(SESSION_COOKIE)?.value);
       const now = Date.now();
       if (req.cookies.get(SESSION_COOKIE) && !session) cookie = { value: null }; // tampered or foreign: drop it
+      let changed = false;
+      if (session?.sid) {
+        startSid = session.sid;
+        startUid = session.uid;
+        state = await readSessionState(session.sid, session.uid, jwtClaims(session.at).session_id);
+        if (state && (state.ended || state.authAlive === false)) {
+          // Signed out (here, on another copy of this cookie, or everywhere): the cookie is dead
+          if (!state.ended) void revoke(session);
+          session = null;
+          setCookie(null);
+        } else if (state?.lockedAt != null && session.lockedAt === null) {
+          session = { ...session, lockedAt: state.lockedAt }; // locked on the server: an older cookie can't unlock
+          changed = true;
+        }
+      }
+      current = session;
       if (session && sessionExpired(session, now)) {
         void revoke(session);
         session = null;
-        cookie = { value: null };
+        current = null;
+        setCookie(null);
       }
       if (access !== "public") {
         if (!session) throw new AdminError(401, "Please sign in again.", "SIGNED_OUT");
@@ -135,7 +177,13 @@ function build<I>(method: "GET" | "POST", options: Options<I>, handler: Handler<
         if (access === "mfa" && !session.mfaPending) throw new AdminError(400, "Two-step verification isn't waiting for a code.", "NO_MFA_PENDING");
       }
 
-      let changed = false;
+      if (session && access !== "public" && !session.sid) {
+        session = { ...session, sid: newSid() }; // sessions from before the server-side state
+        startSid = session.sid!;
+        startUid = session.uid;
+        current = session;
+        changed = true;
+      }
       if (session && access === "member") {
         const locked = withIdleLock(session, now);
         if (locked !== session) {
@@ -143,7 +191,7 @@ function build<I>(method: "GET" | "POST", options: Options<I>, handler: Handler<
           changed = true;
         }
         if (session.lockedAt !== null && !options.allowLocked) {
-          cookie = { value: sealSession(session) };
+          setCookie(session);
           throw new AdminError(423, "The portal is locked. Enter your password to continue.", "LOCKED");
         }
         // Actions (and the idle-lock heartbeat, auth/activity) keep the portal unlocked; reads don't
@@ -158,29 +206,36 @@ function build<I>(method: "GET" | "POST", options: Options<I>, handler: Handler<
       if (session && access !== "public") {
         if (session.exp - now / 1000 < 120) {
           const refreshed = await refresh(session);
-          if (!refreshed) {
-            cookie = { value: null };
+          if (refreshed) {
+            session = refreshed;
+            changed = true;
+          } else if (session.exp - now / 1000 < 10) {
+            // Refresh refused (or Supabase unreachable) and the token is about to run out
+            setCookie(null);
             throw new AdminError(401, "Please sign in again.", "SIGNED_OUT");
           }
-          session = refreshed;
-          changed = true;
+          // Otherwise keep the current token: another request probably refreshed it already
+          // and the browser will send the newer cookie next time
         }
         if (!(await userValid(session.at, session.uid))) {
-          cookie = { value: null };
+          setCookie(null);
           throw new AdminError(401, "Please sign in again.", "SIGNED_OUT");
         }
       }
-      if (changed && session) cookie = { value: sealSession(session) };
+      if (changed && session) setCookie(session);
+      current = session;
 
       // 6. Membership and role
       const db = session ? userClient(session.at) : anonClient();
       let member: Member = { id: "", email: "", role: "staff", isManager: false, isOwner: false };
       if (access === "member" && session) {
-        const role = await memberRole(db, session.uid, session.at);
+        // The server-side state carries the member's role now: removal is refused at once and a
+        // changed role isn't served from the cache
+        const role = state && state.role === null ? null : await memberRole(db, session.uid, session.at, state?.role ?? undefined);
         if (!role) {
           // Not (or no longer) a member, or two-step / subscription not satisfied: end this session
           void revoke(session);
-          cookie = { value: null };
+          setCookie(null);
           throw new AdminError(403, "Your account doesn't have access to this cafe's portal.", "NOT_MEMBER");
         }
         if (RANK[role] < RANK[options.role ?? "staff"]) {
@@ -224,11 +279,12 @@ function build<I>(method: "GET" | "POST", options: Options<I>, handler: Handler<
         db,
         branch: () => (branchMemo ??= defaultBranch(db)),
         setSession: (next) => {
-          cookie = { value: next ? sealSession(next) : null };
+          // A changed session (new tokens, locked, unlocked) stays the same portal session
+          setCookie(next && !next.sid && session?.sid && next.uid === session.uid ? { ...next, sid: session.sid } : next);
         },
       };
       const result = await handler(ctx);
-      return respond(200, result ?? { ok: true });
+      return await respond(200, result ?? { ok: true });
     } catch (err) {
       if (err instanceof AdminError) return fail(err);
       return fail(fromDbError(err, `${method} ${req.nextUrl.pathname}`));
@@ -259,10 +315,39 @@ function sameOrigin(req: NextRequest): boolean {
 
 // ---- Supabase token refresh and user validation -------------------------------------------
 
+type Tokens = Pick<AdminSession, "at" | "rt" | "exp">;
+const refreshing = new Map<string, Promise<Tokens | null>>();
+const refreshed = new Map<string, { tokens: Tokens; at: number }>();
+
+/**
+ * New tokens for a session close to expiry. A refresh token can be used once: requests
+ * arriving together (several tabs, parallel calls) share one refresh, and a request that
+ * still carries the old cookie shortly after gets the tokens that refresh produced.
+ */
 async function refresh(s: AdminSession): Promise<AdminSession | null> {
-  const { data, error } = await anonClient().auth.refreshSession({ refresh_token: s.rt });
-  if (error || !data.session) return null;
-  return { ...s, at: data.session.access_token, rt: data.session.refresh_token, exp: data.session.expires_at ?? jwtClaims(data.session.access_token).exp ?? 0 };
+  const key = hash(s.rt);
+  const done = refreshed.get(key);
+  if (done && Date.now() - done.at < 60_000) return { ...s, ...done.tokens };
+  let pending = refreshing.get(key);
+  if (!pending) {
+    pending = (async () => {
+      try {
+        const { data, error } = await anonClient().auth.refreshSession({ refresh_token: s.rt });
+        if (error || !data.session) return null;
+        const tokens: Tokens = { at: data.session.access_token, rt: data.session.refresh_token, exp: data.session.expires_at ?? jwtClaims(data.session.access_token).exp ?? 0 };
+        if (refreshed.size > 500) refreshed.clear();
+        refreshed.set(key, { tokens, at: Date.now() });
+        return tokens;
+      } catch {
+        return null;
+      } finally {
+        refreshing.delete(key);
+      }
+    })();
+    refreshing.set(key, pending);
+  }
+  const tokens = await pending;
+  return tokens ? { ...s, ...tokens } : null;
 }
 
 const userCache = new Map<string, number>();
@@ -287,10 +372,10 @@ const roleCache = new Map<string, { role: Role | null; at: number }>();
  * private.auth_cafe_ids, which also requires two-step for members who use it and an
  * active subscription: without them the cafe isn't visible and access is refused.
  */
-async function memberRole(db: SupabaseClient, uid: string, accessToken: string): Promise<Role | null> {
+async function memberRole(db: SupabaseClient, uid: string, accessToken: string, expected?: string): Promise<Role | null> {
   const key = `${uid}:${hash(accessToken)}`;
   const hit = roleCache.get(key);
-  if (hit && Date.now() - hit.at < 30_000) return hit.role;
+  if (hit && Date.now() - hit.at < 30_000 && (expected === undefined || hit.role === expected)) return hit.role;
   const [m, c] = await Promise.all([
     db.from("cafe_members").select("role").eq("cafe_id", cafeId()).eq("user_id", uid).maybeSingle(),
     db.from("cafes").select("id").eq("id", cafeId()).maybeSingle(),

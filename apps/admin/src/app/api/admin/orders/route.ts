@@ -3,6 +3,7 @@ import { ORDER_WITH_ITEMS, TERMINAL_STATUSES, type OrderRow } from "@/lib/admin/
 import { adminGet } from "@/lib/server/adminRoute";
 import { cafeId } from "@/lib/server/config";
 import { fetchAll } from "@/lib/server/fetchAll";
+import { tryRpc } from "@/lib/server/rpc";
 import { Iso, Status } from "@/lib/server/schemas";
 
 const Input = z.strictObject({
@@ -16,11 +17,20 @@ const Input = z.strictObject({
  *   "active": every unfinished order of this outlet, oldest first, however old;
  *   otherwise: the chosen range (and status), newest first.
  * Up to 5,000 orders (truncated = there are more). Row-level security limits staff to
- * their outlets' recent and unfinished orders.
+ * their outlets' recent and unfinished orders. One call to the database
+ * (api.orders_list_v1); with an older database, read page by page as before.
  */
 export const GET = adminGet({ input: Input }, async ({ db, input, branch }) => {
   const id = cafeId();
   const b = await branch();
+  const one = await tryRpc<{ orders: OrderRow[] | null; truncated: boolean }>(db, "orders_list_v1", {
+    p_cafe_id: id,
+    p_branch_id: b.id,
+    p_tab: input.tab,
+    p_from: input.tab === "active" ? null : (input.from ?? null),
+    p_to: input.tab === "active" ? null : (input.to ?? null),
+  });
+  if (one.ok) return { orders: (one.data.orders ?? []).map((o) => ({ ...o, order_items: o.order_items ?? [] })), truncated: !!one.data.truncated };
   const { rows, truncated } = await fetchAll<OrderRow>((start, end) => {
     if (input.tab === "active") {
       return db

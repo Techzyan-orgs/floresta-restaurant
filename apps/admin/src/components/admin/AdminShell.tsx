@@ -22,6 +22,7 @@ import {
   Wifi,
   WifiOff,
   X,
+  Wallet,
 } from "lucide-react";
 import Link from "next/link";
 import { site } from "@shared/config/site";
@@ -42,6 +43,7 @@ const NAV = [
   { label: "Orders", href: "/admin/orders", icon: ShoppingBag, badge: "orders" },
   { label: "Bookings", href: "/admin/bookings", icon: CalendarCheck, badge: "bookings" },
   { label: "Timings & Status", href: "/admin/timing", icon: Clock },
+  { label: "Payments & GST", href: "/admin/payments", icon: Wallet },
   { label: "Special Offers", href: "/admin/offers", icon: Sparkles },
   // Sales history and the customer book are manager-level data (the database hides them from staff)
   { label: "Analytics", href: "/admin/analytics", icon: TrendingUp, managerOnly: true },
@@ -57,7 +59,7 @@ export function AdminRoot({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   useAdminThemeAttribute();
   // Sign-in and password reset render bare (no session yet)
-  if (pathname === "/admin/login" || pathname === "/admin/reset") return <>{children}</>;
+  if (pathname === "/admin/login") return <>{children}</>;
   return (
     <AdminProvider>
       <AdminShell>{children}</AdminShell>

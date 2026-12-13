@@ -1,7 +1,7 @@
 "use client";
 
-import { AlertTriangle, Bike, Receipt, CalendarClock, Copy, Power, Save, ShoppingBag, UtensilsCrossed, Wallet } from "lucide-react";
-import { useEffect, useState } from "react";
+import { AlertTriangle, Bike, CalendarClock, Copy, Power, Save, ShoppingBag, UtensilsCrossed } from "lucide-react";
+import { useState } from "react";
 import { useAdmin } from "@/components/admin/AdminProvider";
 import { Card, CardTitle, Field, ManagerOnly, Notice, PageHeader, Spinner, Toggle, errorText, inputClass } from "@/components/admin/ui";
 import { computeStatus } from "@shared/components/store/StoreSettings";
@@ -10,7 +10,7 @@ import { DAY_LABEL, DAY_ORDER } from "@shared/lib/hours";
 import { cn } from "@shared/lib/format";
 import { site, type DayKey } from "@shared/config/site";
 import { closurePhase, closureRange, dateKey, reopensLabel, type ClosureNotice } from "@shared/lib/closure";
-import { apiGet, apiPost } from "@/lib/api";
+import { apiPost } from "@/lib/api";
 import { REFRESH_FAILED, revalidateStorefront } from "@/lib/storefront";
 
 type DayForm = { closed: boolean; open: string; close: string };
@@ -29,7 +29,6 @@ interface Form {
   takeaway: boolean;
   dineIn: boolean;
   minOrder: string;
-  upi: string;
 }
 
 function toForm(row: BranchSettingsRow): Form {
@@ -53,49 +52,14 @@ function toForm(row: BranchSettingsRow): Form {
     takeaway: row.accepts_takeaway,
     dineIn: row.accepts_dine_in,
     minOrder: String(Number(row.min_order_amount) || 0),
-    upi: row.upi_vpa ?? "",
   };
 }
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
-const VPA = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/;
 
-/** Spicy Garden /admin/timing: weekly hours, manual open/close, closure notice, services, payments. */
+/** Spicy Garden /admin/timing: weekly hours, manual open/close, closure notice, services. */
 export default function TimingPage() {
-  const { branchSettings, storeSettings, reloadBranchSettings, isManager, isOwner, role, billing } = useAdmin();
-  // GST on website orders (cafe-wide, owner only; null = migration 0016 not run yet)
-  const [webGst, setWebGst] = useState<boolean | null | undefined>(undefined);
-  const [gstSaving, setGstSaving] = useState(false);
-  useEffect(() => {
-    let live = true;
-    apiGet<{ webGst: boolean | null }>("settings/web-gst")
-      .then((r) => live && setWebGst(r.webGst))
-      .catch(() => live && setWebGst(null));
-    return () => {
-      live = false;
-    };
-  }, []);
-
-  async function toggleWebGst(on: boolean) {
-    setMessage(null);
-    setGstSaving(true);
-    try {
-      await apiPost("settings/web-gst", { enabled: on });
-      setWebGst(on);
-      const refreshed = await revalidateStorefront(["storefront"]);
-      setMessage(
-        refreshed
-          ? { tone: "success", text: billing.gstInclusive
-                ? on ? "Website bills now show the GST included in the prices." : "Website bills no longer show GST."
-                : on ? "GST is now added to website orders." : "Website orders no longer add GST." }
-          : { tone: "error", text: REFRESH_FAILED }
-      );
-    } catch (e) {
-      setMessage({ tone: "error", text: errorText(e) });
-    } finally {
-      setGstSaving(false);
-    }
-  }
+  const { branchSettings, storeSettings, reloadBranchSettings, isManager } = useAdmin();
   const [form, setForm] = useState<Form>(() => toForm(branchSettings));
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
@@ -128,7 +92,6 @@ export default function TimingPage() {
     }
     const min = Number(form.minOrder || 0);
     if (!Number.isFinite(min) || min < 0 || min > 100000) return setMessage({ tone: "error", text: "Minimum order must be a positive amount." });
-    if (isOwner && form.upi && !VPA.test(form.upi.trim())) return setMessage({ tone: "error", text: "The UPI ID looks wrong (example: floresta@okaxis)." });
     if (!form.delivery && !form.takeaway && !form.dineIn) return setMessage({ tone: "error", text: "Keep at least one order type switched on." });
     if (form.closureActive) {
       if (!form.closureStart || !form.closureEnd) return setMessage({ tone: "error", text: "Choose the first and last day of the closure." });
@@ -156,8 +119,6 @@ export default function TimingPage() {
         accepts_takeaway: form.takeaway,
         accepts_dine_in: form.dineIn,
         min_order_amount: min,
-        // Only an owner may change the UPI ID (the database refuses anyone else)
-        ...(isOwner ? { upi_vpa: form.upi.trim() || null } : {}),
       });
     } catch (err) {
       setSaving(false);
@@ -330,50 +291,6 @@ export default function TimingPage() {
             </div>
           </Card>
 
-          <Card>
-            <CardTitle icon={<Wallet className="size-4 text-brand-text" aria-hidden />}>UPI payments</CardTitle>
-            <Field label="UPI ID (VPA)" htmlFor="upi" hint="Customers who pick UPI get a “Pay with UPI” button for the exact amount after ordering. Leave empty to collect payment on delivery.">
-              <input id="upi" value={form.upi} onChange={(e) => set("upi", e.target.value)} disabled={disabled || !isOwner} placeholder="floresta@okaxis" autoComplete="off" className={cn(inputClass, "font-mono")} />
-            </Field>
-            <p className="mt-3 text-xs text-ink-subtle">
-              Mark UPI orders as paid in Orders after you see the money arrive. The website never confirms payments by itself.
-              {!isOwner && " Only the owner can change the UPI ID."}
-            </p>
-          </Card>
-
-          <Card>
-            <CardTitle
-              icon={<Receipt className="size-4 text-brand-text" aria-hidden />}
-              action={
-                webGst !== null && webGst !== undefined ? (
-                  <Toggle checked={webGst} onChange={(v) => void toggleWebGst(v)} label={billing.gstInclusive ? "Show GST on website bills" : "Add GST to website orders"} disabled={role !== "owner" || gstSaving} />
-                ) : undefined
-              }
-            >
-              GST on website orders
-            </CardTitle>
-            {webGst === null ? (
-              <p className="text-sm text-ink-muted">Run migration 20261208000016_web_orders_gst.sql in Supabase to switch this on.</p>
-            ) : (
-              <p className="text-sm text-ink-muted">
-                {billing.gstInclusive ? (
-                  <>
-                    {webGst ? "On" : "Off"}: menu prices <strong>include</strong> GST, so nothing is ever added to the price. When on, website bills show the CGST 2.5% +
-                    SGST 2.5% contained in the total.
-                  </>
-                ) : (
-                  <>
-                    {webGst ? "On" : "Off"}: website orders {webGst ? "add" : "don't add"} CGST 2.5% + SGST 2.5% on the bill after any coupon. Customers see it in the order
-                    tray before ordering. Counter orders keep their own “Add GST” choice.
-                  </>
-                )}{" "}
-                {billing.invoiceOnDemand
-                  ? "Tax-invoice numbers are issued when staff press “Generate bill” on an order."
-                  : "Each GST order gets an invoice number when it is placed."}
-                {role !== "owner" && " Only the owner can change this."}
-              </p>
-            )}
-          </Card>
         </div>
       </div>
     </div>

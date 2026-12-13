@@ -33,14 +33,14 @@ export interface AdminSession {
   mfaPending: boolean;
   /** Verified TOTP factor to challenge while mfaPending */
   factorId: string | null;
-  /** Session opened from a password-recovery link: may set a new password until this time (ms) */
-  recoveryUntil: number | null;
   /** When the session started (ms): absolute lifetime */
   iat: number;
   /** Last user activity (ms): idle lock */
   seen: number;
   /** Locked (idle or by hand) since this time (ms); null = unlocked */
   lockedAt: number | null;
+  /** Random id of this portal session: its lock and sign-out are also kept in the database (sessionState.ts) */
+  sid?: string;
 }
 
 const AAD = Buffer.from("floresta-admin-session/v1");
@@ -93,6 +93,7 @@ export function unsealSession(value: string | undefined | null): AdminSession | 
     const json = Buffer.concat([decipher.update(body.subarray(0, body.length - 16)), decipher.final()]).toString("utf8");
     const s = JSON.parse(json) as AdminSession;
     if (s?.v !== 1 || typeof s.at !== "string" || typeof s.rt !== "string" || typeof s.uid !== "string") return null;
+    if (s.sid !== undefined && !(typeof s.sid === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(s.sid))) return null;
     return s;
   } catch {
     return null;
@@ -111,8 +112,6 @@ export const sessionRules = () => ({
   lockAfterMs: num("NEXT_PUBLIC_ADMIN_LOCK_MINUTES", 60, 0, 24 * 60) * 60_000,
   /** Locked for this long → signed out (0 = never) */
   signOutAfterLockMs: num("NEXT_PUBLIC_ADMIN_SIGNOUT_AFTER_LOCK_MINUTES", 240, 0, 24 * 60) * 60_000,
-  /** A password-recovery session may set the new password within this time */
-  recoveryMs: 15 * 60_000,
 });
 
 export function cookieOptions(maxAgeSeconds: number) {

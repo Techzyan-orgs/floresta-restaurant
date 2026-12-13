@@ -13,7 +13,7 @@ const baseOptions = {
   global: { fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, cache: "no-store" }) },
 } as const;
 
-/** Signed out: sign-in, password reset email, token refresh. */
+/** Signed out: sign-in, token refresh. */
 export function anonClient(): SupabaseClient {
   return createClient(supabaseUrl(), supabaseAnonKey(), baseOptions);
 }

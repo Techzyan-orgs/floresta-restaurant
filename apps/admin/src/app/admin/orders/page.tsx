@@ -23,6 +23,8 @@ import {
   Ticket,
   UtensilsCrossed,
   X,
+  ReceiptText,
+  CalendarCheck2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAdmin } from "@/components/admin/AdminProvider";
@@ -59,8 +61,13 @@ import { WhatsAppIcon } from "@shared/components/ui/WhatsAppIcon";
 import { NewOrderModal } from "@/components/admin/NewOrderModal";
 import { CustomOrderModal } from "@/components/admin/CustomOrderModal";
 import { PaymentsModal } from "@/components/admin/PaymentsModal";
+import { CreditNotesModal, GenerateBillModal, Gstr1Modal } from "@/components/admin/GstDocsModals";
+import { OrderHoldNotice, useOrderHold } from "@/components/admin/OrderHold";
+import type { OrderHold } from "@/app/api/admin/orders/holds/route";
+import { ApiError } from "@/lib/api";
 import { Modal } from "@shared/components/ui/Modal";
-import { printBill } from "@/lib/admin/bill";
+import { printBill, printKot } from "@/lib/admin/bill";
+import { DailyCloseModal } from "@/components/admin/DailyCloseModal";
 import { DateRangePicker } from "@/components/admin/DateRangePicker";
 import {
   addDaysKey,
@@ -148,6 +155,10 @@ export default function OrdersPage() {
   const [newOpen, setNewOpen] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
   const [paymentsFor, setPaymentsFor] = useState<OrderRow | null>(null);
+  const [billFor, setBillFor] = useState<OrderRow | null>(null);
+  const [creditFor, setCreditFor] = useState<OrderRow | null>(null);
+  const [gstr1Open, setGstr1Open] = useState(false);
+  const [dayCloseOpen, setDayCloseOpen] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
   const [issued, setIssued] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -171,6 +182,32 @@ export default function OrdersPage() {
     return () => clearInterval(id);
   }, []);
 
+  // Orders someone else is working on right now (migration 0027), refreshed every 20 s
+  const [holds, setHolds] = useState<Record<string, OrderHold>>({});
+  const loadHolds = useCallback(async () => {
+    try {
+      const r = await apiGet<{ holds: OrderHold[] }>("orders/holds");
+      setHolds(Object.fromEntries(r.holds.map((h) => [h.order_id, h])));
+    } catch {
+      /* the badge is a hint; the database still refuses clashing changes */
+    }
+  }, []);
+  useEffect(() => {
+    if (!billing.holds) return;
+    const id = setInterval(() => void loadHolds(), 20_000);
+    return () => clearInterval(id);
+  }, [billing.holds, loadHolds]);
+  const holdLabel = (o: OrderRow) => {
+    const h = holds[o.id];
+    if (!h || new Date(h.expires_at).getTime() < now) return null;
+    const what = h.purpose === "payment" ? "payment" : h.purpose === "bill" ? "bill" : h.purpose === "credit_note" ? "credit note" : "update";
+    return `${h.held_by_name ?? "Someone"} · ${what}`;
+  };
+  // A change refused because someone else holds or changed the order: show the latest
+  const refreshIfClash = (err: unknown) => {
+    if (err instanceof ApiError && (err.code === "ORDER_CHANGED" || err.code === "ORDER_IN_USE")) void load();
+  };
+
   const load = useCallback(async () => {
     if (tab !== "active" && rangeError) return;
     try {
@@ -185,7 +222,8 @@ export default function OrdersPage() {
     } catch (err) {
       setError(errorText(err));
     }
-  }, [tab, rangeError, fromIso, toIso]);
+    if (billing.holds) void loadHolds();
+  }, [tab, rangeError, fromIso, toIso, billing.holds, loadHolds]);
 
   useLoader(load, orderVersion);
 
@@ -277,8 +315,14 @@ export default function OrdersPage() {
   // "Complete" on an unpaid order asks first: mark it paid, or complete it as unpaid on purpose
   const [unpaidCheck, setUnpaidCheck] = useState<OrderRow | null>(null);
 
+  // Kitchen ticket: items and notes only (menu orders; custom bills have nothing to cook)
+  function kot(order: OrderRow) {
+    if (!printKot(order)) setError("Your browser blocked the kitchen ticket window. Allow pop-ups for this site, then try again.");
+  }
+  const showKot = (o: OrderRow) => o.status !== "cancelled" && o.order_type !== "custom" && (o.order_items?.length ?? 0) > 0;
+
   function print(order: OrderRow) {
-    if (!printBill(order))
+    if (!printBill(order, billing.supplierGstin))
       setError(
         "Your browser blocked the bill window. Allow pop-ups for this site, then try again.",
       );
@@ -307,18 +351,21 @@ export default function OrdersPage() {
     setBusyId(order.id);
     setError(null);
     try {
-      await apiPost("orders/status", { orderId: order.id, status });
+      await apiPost("orders/status", { orderId: order.id, status, version: order.version });
       void refreshCounts();
+      // The version moved: no check until the list reloads
       setOrders(
         (list) =>
           list?.map((o) =>
             o.id === order.id
-              ? { ...o, status, status_updated_at: new Date().toISOString() }
+              ? { ...o, status, status_updated_at: new Date().toISOString(), version: undefined }
               : o,
           ) ?? null,
       );
+      if (billing.holds) void load();
     } catch (err) {
       setError(errorText(err));
+      refreshIfClash(err);
     } finally {
       setBusyId(null);
     }
@@ -326,6 +373,8 @@ export default function OrdersPage() {
 
   // Issues the tax-invoice number (bills on demand, migration 0023)
   async function generateBill(order: OrderRow) {
+    // With migration 0025 the bill can go to a business (GSTIN): ask first
+    if (billing.gstDocs) return setBillFor(order);
     setBusyId(order.id);
     setError(null);
     try {
@@ -362,6 +411,7 @@ export default function OrdersPage() {
   const [payMode, setPayMode] = useState<OrderRow["payment_mode"]>("cash");
   const [payAmount, setPayAmount] = useState("");
   const [payError, setPayError] = useState<string | null>(null);
+  const payHold = useOrderHold(payPrompt?.order ?? null, "payment", () => void load());
   const askPaid = (order: OrderRow, complete = false) => {
     setPayMode(order.payment_mode);
     setPayAmount(String(paymentProgress(order).due || num(order.total)));
@@ -398,11 +448,13 @@ export default function OrdersPage() {
       );
     } catch (err) {
       setError(errorText(err));
+      refreshIfClash(err);
       setBusyId(null);
       return;
     }
     setBusyId(null);
-    if (complete) await setStatus({ ...order, payment_status: full ? "paid" : order.payment_status, payment_mode: method }, "completed", { confirmedUnpaid: true });
+    // The payment moved the version: complete without the check
+    if (complete) await setStatus({ ...order, payment_status: full ? "paid" : order.payment_status, payment_mode: method, version: undefined }, "completed", { confirmedUnpaid: true });
     else void load();
   }
 
@@ -419,15 +471,17 @@ export default function OrdersPage() {
     setBusyId(order.id);
     setError(null);
     try {
-      await apiPost("orders/payment", { orderId: order.id, paymentStatus: payment });
+      await apiPost("orders/payment", { orderId: order.id, paymentStatus: payment, version: order.version });
       setOrders(
         (list) =>
           list?.map((o) =>
-            o.id === order.id ? { ...o, payment_status: payment } : o,
+            o.id === order.id ? { ...o, payment_status: payment, version: undefined } : o,
           ) ?? null,
       );
+      if (billing.holds) void load();
     } catch (err) {
       setError(errorText(err));
+      refreshIfClash(err);
     } finally {
       setBusyId(null);
     }
@@ -447,7 +501,25 @@ export default function OrdersPage() {
             >
               <RefreshCw className="size-3.5" aria-hidden /> Refresh
             </button>
-            {isManager && billing.ready && (
+            {isManager && (
+              <button
+                type="button"
+                onClick={() => setDayCloseOpen(true)}
+                className="flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink-muted hover:text-ink"
+              >
+                <CalendarCheck2 className="size-3.5" aria-hidden /> Day close
+              </button>
+            )}
+            {isManager && billing.gstDocs && (
+              <button
+                type="button"
+                onClick={() => setGstr1Open(true)}
+                className="flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink-muted hover:text-ink"
+              >
+                <FileText className="size-3.5" aria-hidden /> GST summary
+              </button>
+            )}
+            {billing.ready && (isManager || billing.customForStaff) && (
               <button
                 type="button"
                 onClick={() => {
@@ -490,6 +562,17 @@ export default function OrdersPage() {
           void load();
         }}
       />
+      <GenerateBillModal
+        order={billFor}
+        onClose={() => setBillFor(null)}
+        onIssued={(no, o) => {
+          setIssued(`Invoice ${no} issued for order ${o.order_ref}. Print the bill to hand it over.`);
+          void load();
+        }}
+      />
+      <CreditNotesModal order={creditFor} onClose={() => setCreditFor(null)} onChanged={() => void load()} />
+      <Gstr1Modal open={gstr1Open} onClose={() => setGstr1Open(false)} />
+      <DailyCloseModal open={dayCloseOpen} onClose={() => setDayCloseOpen(false)} />
       <PaymentsModal
         order={paymentsFor}
         onClose={() => setPaymentsFor(null)}
@@ -577,6 +660,7 @@ export default function OrdersPage() {
                 {" "}· <strong>{formatINR(paymentProgress(payPrompt.order).due)} due</strong>
               </p>
             </div>
+            <OrderHoldNotice hold={payHold} />
             {billing.ready && (
               <div>
                 <label htmlFor="pay-prompt-amount" className="mb-1 block text-xs font-semibold text-ink-muted">
@@ -628,6 +712,7 @@ export default function OrdersPage() {
               <button
                 type="button"
                 onClick={() => void confirmPaid()}
+                disabled={!payHold.ready}
                 className="rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-on-brand shadow-card transition hover:bg-brand-hover"
               >
                 {billing.ready && Number(payAmount) > 0
@@ -839,6 +924,11 @@ export default function OrdersPage() {
                       <span className="font-semibold text-ink">
                         {o.order_ref}
                       </span>
+                      {holdLabel(o) && (
+                        <span className="mt-0.5 block text-[11px] font-bold text-warning-ink" title="Someone is working on this order">
+                          In use · {holdLabel(o)}
+                        </span>
+                      )}
                       {o.attributes?.invoice_no && (
                         <span
                           className="mt-0.5 block text-[11px] font-semibold text-ink-muted"
@@ -1002,6 +1092,17 @@ export default function OrdersPage() {
                             <FileText className="size-4" aria-hidden />
                           </button>
                         )}
+                        {showKot(o) && (
+                          <button
+                            type="button"
+                            onClick={() => kot(o)}
+                            title="Print kitchen ticket"
+                            aria-label={`Print kitchen ticket for ${o.order_ref}`}
+                            className="rounded-lg p-1.5 text-ink-muted transition hover:bg-surface-2 hover:text-ink"
+                          >
+                            <ChefHat className="size-4" aria-hidden />
+                          </button>
+                        )}
                         {o.status !== "cancelled" && (
                           <button
                             type="button"
@@ -1012,6 +1113,17 @@ export default function OrdersPage() {
                             className="rounded-lg p-1.5 text-ink-muted transition hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                           >
                             <Printer className="size-4" aria-hidden />
+                          </button>
+                        )}
+                        {isManager && billing.gstDocs && o.attributes?.invoice_no && (
+                          <button
+                            type="button"
+                            onClick={() => setCreditFor(o)}
+                            title="Credit notes"
+                            aria-label={`Credit notes for ${o.order_ref}`}
+                            className="rounded-lg p-1.5 text-ink-muted transition hover:bg-surface-2 hover:text-ink"
+                          >
+                            <ReceiptText className="size-4" aria-hidden />
                           </button>
                         )}
                         {canCancelOrder(o) && (
@@ -1058,6 +1170,11 @@ export default function OrdersPage() {
                       <h2 className="font-display text-lg font-semibold text-ink">
                         {o.order_ref}
                       </h2>
+                      {holdLabel(o) && (
+                        <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-bold text-warning-ink" title="Someone is working on this order">
+                          In use · {holdLabel(o)}
+                        </span>
+                      )}
                       {o.attributes?.invoice_no && (
                         <span
                           className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-ink-muted"
@@ -1141,6 +1258,9 @@ export default function OrdersPage() {
                         </div>
                       ))}
                     </dl>
+                  )}
+                  {o.attributes?.custom?.details?.trim() && (
+                    <p className="mt-2 whitespace-pre-wrap break-words text-xs text-ink-muted">{o.attributes.custom.details.trim()}</p>
                   )}
                   {o.delivery_address && (
                     <p className="mt-2 flex items-start gap-1.5 text-xs text-ink-muted">
@@ -1333,6 +1453,15 @@ export default function OrdersPage() {
                         <FileText className="size-3.5" aria-hidden /> Generate bill
                       </button>
                     )}
+                    {showKot(o) && (
+                      <button
+                        type="button"
+                        onClick={() => kot(o)}
+                        className="flex items-center gap-1.5 rounded-xl border border-line-strong px-3 py-2 text-xs font-bold text-ink transition hover:bg-surface-2"
+                      >
+                        <ChefHat className="size-3.5" aria-hidden /> Kitchen ticket
+                      </button>
+                    )}
                     {o.status !== "cancelled" && (
                       <button
                         type="button"
@@ -1342,6 +1471,16 @@ export default function OrdersPage() {
                         className="flex items-center gap-1.5 rounded-xl border border-line-strong px-3 py-2 text-xs font-bold text-ink transition hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                       >
                         <Printer className="size-3.5" aria-hidden /> Print bill
+                      </button>
+                    )}
+                    {isManager && billing.gstDocs && o.attributes?.invoice_no && (
+                      <button
+                        type="button"
+                        onClick={() => setCreditFor(o)}
+                        className="flex items-center gap-1.5 rounded-xl border border-line-strong px-3 py-2 text-xs font-bold text-ink transition hover:bg-surface-2"
+                      >
+                        <ReceiptText className="size-3.5" aria-hidden /> Credit note
+                        {Number(o.attributes.credited) > 0 && <span className="font-semibold text-ink-muted">· {formatINR(Number(o.attributes.credited))}</span>}
                       </button>
                     )}
                     {canCancel && (

@@ -63,8 +63,7 @@ On Vercel (or another host with npm-workspace support), create **two projects** 
 
 1. DNS: point the main domain at the public-site project and a `CNAME` record `admin` at the portal project (on Vercel: `cname.vercel-dns.com`).
 2. Generate `ADMIN_SESSION_SECRET` (portal only) and `REVALIDATE_SECRET` (the same value on both) with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
-3. Supabase → Authentication → URL Configuration → Redirect URLs: add exactly `https://admin.<your-domain>/admin/reset` and remove any older `/admin/reset` address.
-4. Staff open `https://admin.<your-domain>` and sign in. Old `/admin` links on the public site redirect there; old sign-ins the previous portal left on the public site are deleted from visitors' browsers.
+3. Staff open `https://admin.<your-domain>` and sign in. Old `/admin` links on the public site redirect there; old sign-ins the previous portal left on the public site are deleted from visitors' browsers.
 
 Vercel's free Hobby plan is for non-commercial use; a restaurant's site needs the Pro plan (one plan covers both projects) or another host.
 

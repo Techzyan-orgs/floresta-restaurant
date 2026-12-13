@@ -19,8 +19,7 @@ export const POST = adminPost({ access: "mfa", input: Input, limit: { windowS: 6
   if (err) throw new AdminError(400, "That code didn't work. Use the latest 6-digit code from your authenticator app.", "BAD_CODE");
   const { data } = await client.auth.getSession();
   if (!data.session) throw new AdminError(401, "Please sign in again.", "SIGNED_OUT");
-  // A recovery session (password reset) keeps its permission to set the new password
-  if (!s.recoveryUntil && !(await isMember(data.session.access_token, s.uid))) {
+  if (!(await isMember(data.session.access_token, s.uid))) {
     await client.auth.signOut({ scope: "local" }).catch(() => undefined);
     setSession(null);
     throw new AdminError(403, "This account is not a staff member of this cafe.", "NOT_MEMBER");

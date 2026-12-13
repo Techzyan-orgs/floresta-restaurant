@@ -43,7 +43,7 @@ export interface AdminContextValue {
    * price, not added), tax-invoice numbers only on "Generate bill", and whether the
    * database has part payments and custom orders at all (ready).
    */
-  billing: { gstInclusive: boolean; invoiceOnDemand: boolean; ready: boolean };
+  billing: { gstInclusive: boolean; invoiceOnDemand: boolean; ready: boolean; gstDocs: boolean; customForStaff: boolean; holds: boolean; supplierGstin?: string | null; outletGstin?: string | null; gstinRequired?: boolean };
   /** The server already had this session locked when the portal loaded */
   startedLocked: boolean;
   reloadBranchSettings: () => Promise<void>;
@@ -93,7 +93,7 @@ interface ContextResponse {
   branch: { id: string; name: string };
   branchSettings: BranchSettingsRow;
   workflow: Workflow;
-  billing?: { gstInclusive: boolean; invoiceOnDemand: boolean; ready: boolean };
+  billing?: { gstInclusive: boolean; invoiceOnDemand: boolean; ready: boolean; gstDocs?: boolean; customForStaff?: boolean; holds?: boolean; supplierGstin?: string | null; outletGstin?: string | null; gstinRequired?: boolean };
   locked: boolean;
   events: EventChannel | null;
 }
@@ -227,7 +227,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
             cafe: c.cafe,
             branch: c.branch,
             workflow: c.workflow,
-            billing: c.billing ?? { gstInclusive: false, invoiceOnDemand: false, ready: false },
+            billing: { gstInclusive: false, invoiceOnDemand: false, ready: false, ...c.billing, gstDocs: c.billing?.gstDocs === true, customForStaff: c.billing?.customForStaff === true, holds: c.billing?.holds === true },
             startedLocked: c.locked,
             events: c.events,
           },

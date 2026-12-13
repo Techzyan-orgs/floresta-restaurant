@@ -31,6 +31,8 @@ export default function SecurityPage() {
   const [pw, setPw] = useState({ current: "", next: "", confirm: "" });
   // Removing two-step verification needs the password again
   const [removing, setRemoving] = useState<{ factor: Factor; password: string } | null>(null);
+  // So does adding one: otherwise someone at an unlocked screen could bind their own phone
+  const [starting, setStarting] = useState<string | null>(null);
   const [captcha, setCaptcha] = useState<string | null>(null);
   const captchaRef = useRef<TurnstileHandle>(null);
 
@@ -46,16 +48,20 @@ export default function SecurityPage() {
 
   const verified = factors?.filter((f) => f.status === "verified") ?? [];
 
-  async function startEnroll() {
+  async function startEnroll(e: FormEvent) {
+    e.preventDefault();
+    if (starting === null) return;
     setBusy(true);
     setMessage(null);
     try {
-      // The server clears half-finished enrolments first (Supabase allows only a few pending factors)
-      setEnroll(await apiPost<{ id: string; qr: string; secret: string }>("auth/enroll"));
+      // The server checks the password, then clears half-finished enrolments (Supabase allows only a few pending factors)
+      setEnroll(await apiPost<{ id: string; qr: string; secret: string }>("auth/enroll", { password: starting, captchaToken: captcha }));
+      setStarting(null);
       setCode("");
     } catch (err) {
       setMessage({ tone: "error", text: errorText(err) });
     } finally {
+      captchaRef.current?.reset();
       setBusy(false);
     }
   }
@@ -198,9 +204,34 @@ export default function SecurityPage() {
             ) : (
               <div className="space-y-3">
                 <p className="rounded-xl bg-warning-soft px-3 py-2 text-sm text-warning-ink">Off. Anyone with your password can open the admin portal and see customer phone numbers.</p>
-                <button type="button" onClick={() => void startEnroll()} disabled={busy} className="flex items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-on-brand shadow-card hover:bg-brand-hover disabled:opacity-60">
-                  {busy ? <Spinner /> : <KeyRound className="size-4" aria-hidden />} Set up authenticator app
-                </button>
+                {starting === null ? (
+                  <button type="button" onClick={() => setStarting("")} disabled={busy} className="flex items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-on-brand shadow-card hover:bg-brand-hover disabled:opacity-60">
+                    <KeyRound className="size-4" aria-hidden /> Set up authenticator app
+                  </button>
+                ) : (
+                  <form onSubmit={startEnroll} className="space-y-2 rounded-xl border border-line p-3">
+                    <p className="text-sm text-ink">Enter your password to start setting up the authenticator app.</p>
+                    <input type="text" name="username" autoComplete="username" value={user.email ?? ""} readOnly hidden />
+                    <input
+                      type="password"
+                      autoComplete="current-password"
+                      aria-label="Your password"
+                      placeholder="Your password"
+                      value={starting}
+                      onChange={(e) => setStarting(e.target.value)}
+                      className={inputClass}
+                    />
+                    {TURNSTILE_ENABLED && <TurnstileWidget ref={captchaRef} action="login" onToken={setCaptcha} />}
+                    <div className="flex gap-2">
+                      <button type="submit" disabled={busy || !starting} className="flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-xs font-bold text-on-brand hover:bg-brand-hover disabled:opacity-60">
+                        {busy ? <Spinner /> : <KeyRound className="size-3.5" aria-hidden />} Continue
+                      </button>
+                      <button type="button" onClick={() => setStarting(null)} className="rounded-xl px-3 text-xs font-semibold text-ink-muted hover:bg-surface-2">
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
               </div>
             )}
           </Card>
@@ -218,7 +249,7 @@ export default function SecurityPage() {
               <Field label="Repeat new password" htmlFor="pw-confirm">
                 <input id="pw-confirm" type="password" autoComplete="new-password" value={pw.confirm} onChange={(e) => setPw((p) => ({ ...p, confirm: e.target.value }))} className={inputClass} />
               </Field>
-              {TURNSTILE_ENABLED && !removing && <TurnstileWidget ref={captchaRef} action="login" onToken={setCaptcha} />}
+              {TURNSTILE_ENABLED && !removing && starting === null && <TurnstileWidget ref={captchaRef} action="login" onToken={setCaptcha} />}
               <button type="submit" disabled={busy || !pw.next || !pw.current} className="flex items-center gap-2 rounded-xl border border-line-strong px-4 py-2.5 text-sm font-bold text-ink hover:bg-surface-2 disabled:opacity-60">
                 {busy && <Spinner />} Update password
               </button>

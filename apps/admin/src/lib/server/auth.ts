@@ -5,6 +5,7 @@ import { verifyTurnstile } from "@shared/lib/server/security";
 import { cafeId, supabaseCaptcha } from "./config";
 import { AdminError } from "./errors";
 import { jwtClaims, type AdminSession } from "./session";
+import { newSid } from "./sessionState";
 import { anonClient, userClient } from "./supabase";
 
 /** Turnstile action every portal password form uses. */
@@ -75,7 +76,7 @@ export async function pendingFactor(client: SupabaseClient): Promise<string | nu
 }
 
 /** A new portal session from a Supabase session. */
-export function newSession(session: Session, opts: { factorId: string | null; recoveryUntil?: number | null }, now = Date.now()): AdminSession {
+export function newSession(session: Session, opts: { factorId: string | null }, now = Date.now()): AdminSession {
   return {
     v: 1,
     at: session.access_token,
@@ -85,10 +86,10 @@ export function newSession(session: Session, opts: { factorId: string | null; re
     email: session.user.email ?? "",
     mfaPending: !!opts.factorId,
     factorId: opts.factorId,
-    recoveryUntil: opts.recoveryUntil ?? null,
     iat: now,
     seen: now,
     lockedAt: null,
+    sid: newSid(),
   };
 }
 
@@ -97,8 +98,3 @@ export function withTokens(s: AdminSession, session: Session): AdminSession {
   return { ...s, at: session.access_token, rt: session.refresh_token, exp: session.expires_at ?? jwtClaims(session.access_token).exp ?? 0 };
 }
 
-/** The access token proves a password-recovery sign-in made within the last 15 minutes. */
-export function freshRecovery(accessToken: string, now = Date.now()): boolean {
-  const amr = jwtClaims(accessToken).amr ?? [];
-  return amr.some((a) => a?.method === "recovery" && typeof a.timestamp === "number" && now / 1000 - a.timestamp < 15 * 60);
-}

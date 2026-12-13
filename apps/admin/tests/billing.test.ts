@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { chargeLabel, counterTotals, customTotals, gstSplit } from "@/lib/admin/billing";
-import { buildBillHtml } from "@/lib/admin/bill";
+import { chargeLabel, counterTotals, customTotals, gstSplit, gstState, isGstin, roomGstRate } from "@/lib/admin/billing";
+import { buildBillHtml, buildCreditNoteHtml } from "@/lib/admin/bill";
 import { orderTypeLabel, paymentProgress, type OrderRow } from "@/lib/admin/types";
 
 const noTax = { rate: 0, included: true };
@@ -159,6 +159,68 @@ describe("bill for a custom, tax-inclusive, part-paid order", () => {
   it("shows the tax-invoice number and date once issued", () => {
     const html = buildBillHtml({ ...custom, attributes: { ...custom.attributes, invoice_no: "INV/26-27/00007", invoice_at: "2026-12-24T15:00:00.000Z" } });
     expect(html).toContain("Tax invoice No.</b> INV/26-27/00007");
-    expect(html).toContain("Invoice date:");
+    expect(html).toContain("Date:");
+    expect(html).toContain("TAX INVOICE");
+    expect(html).toContain("Place of supply: 19-West Bengal");
+    expect(html).toContain("Reverse charge: No");
+    expect(html).toContain("Computer-generated tax invoice.");
+  });
+
+  const issued = { ...custom, attributes: { ...custom.attributes, invoice_no: "INV/26-27/00007", invoice_at: "2026-12-24T15:00:00.000Z" } } as OrderRow;
+
+  it("prints the business customer and the SAC code of each line (0025)", () => {
+    const html = buildBillHtml({
+      ...issued,
+      attributes: { ...issued.attributes, buyer: { name: "Acme Travels", gstin: "19ABCDE1234F1Z5", address: "Park Street" } },
+      order_items: [{ ...custom.order_items![0], sac: "996311" }],
+    });
+    expect(html).toContain("<b>Billed to:</b> Acme Travels");
+    expect(html).toContain("GSTIN: 19ABCDE1234F1Z5");
+    expect(html).toContain("SAC 996311");
+    expect(html).not.toContain("Restaurant service");
+  });
+
+  it("is a bill of supply when no line carries tax (Rule 49)", () => {
+    const html = buildBillHtml({
+      ...issued,
+      tax_amount: 0,
+      total: 900,
+      attributes: { ...issued.attributes, amount_paid: undefined, gst: { taxable: 900, cgst: 0, sgst: 0, rates: [{ rate: 0, amount: 900, taxable: 900, cgst: 0, sgst: 0 }] } },
+    });
+    expect(html).toContain("BILL OF SUPPLY");
+    expect(html).toContain("Bill of supply No.</b> INV/26-27/00007");
+    expect(html).not.toContain("Reverse charge");
+  });
+
+  it("prints a credit note against the invoice", () => {
+    const html = buildCreditNoteHtml(issued, {
+      id: "c",
+      note_no: "CN/26-27/00001",
+      invoice_no: "INV/26-27/00007",
+      reason: "Early check-out",
+      amount: 1060,
+      gst: { taxable: 950, cgst: 55, sgst: 55, rates: [{ rate: 12, taxable: 892.86, cgst: 53.57, sgst: 53.57 }, { rate: 5, taxable: 57.14, cgst: 1.43, sgst: 1.43 }] },
+      created_by_name: "Ria",
+      created_at: "2026-12-26T10:00:00.000Z",
+    });
+    expect(html).toContain("CREDIT NOTE");
+    expect(html).toContain("Credit note No.</b> CN/26-27/00001");
+    expect(html).toContain("Against invoice INV/26-27/00007");
+    expect(html).toContain("Reason: Early check-out");
+    expect(html).toContain("CGST @ 6%");
+    expect(html).toContain("Total credit");
+  });
+});
+
+describe("GST helpers (0025)", () => {
+  it("checks GSTIN format and finds the state", () => {
+    expect(isGstin("19abcde1234f1z5")).toBe(true);
+    expect(isGstin("19ABCDE1234")).toBe(false);
+    expect(gstState("19AWRPS9542G3ZL")).toBe("19-West Bengal");
+  });
+  it("suggests room rates by tariff", () => {
+    expect(roomGstRate(2500)).toBe(5);
+    expect(roomGstRate(7500)).toBe(5);
+    expect(roomGstRate(9000)).toBe(18);
   });
 });

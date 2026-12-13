@@ -13,7 +13,6 @@ const session = (over: Partial<AdminSession> = {}): AdminSession => ({
   email: "owner@test.local",
   mfaPending: false,
   factorId: null,
-  recoveryUntil: null,
   iat: now,
   seen: now,
   lockedAt: null,

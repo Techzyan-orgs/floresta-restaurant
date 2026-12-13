@@ -101,6 +101,41 @@ export function counterTotals(input: {
 /** GST rates a custom-order line can carry */
 export const CUSTOM_GST_RATES = [0, 5, 12, 18, 28] as const;
 
+/**
+ * Bill types for custom orders and the service code (SAC) and GST rate each line
+ * starts with. Staff can change both per line; the accountant has the final word.
+ *   Restaurant service 996331 at 5%; room accommodation 996311 at 5% up to
+ *   ₹7,500 per unit per day, 18% above (rates from 22 Sep 2025).
+ */
+export const BILL_TYPES = {
+  restaurant: { label: "Restaurant / food", sac: "996331", rate: 5 },
+  room: { label: "Room / stay", sac: "996311", rate: 5 },
+  other: { label: "Other", sac: "", rate: 18 },
+} as const;
+export const RESTAURANT_SAC = "996331";
+
+/** Suggested GST rate for a room line from its price per unit per day */
+export const roomGstRate = (pricePerDay: number) => (pricePerDay > 7500 ? 18 : 5);
+
+/** GSTIN format: 2-digit state code, PAN, entity number, Z, check character */
+export const isGstin = (v: string) => /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(v.trim().toUpperCase());
+export const isSac = (v: string) => /^[0-9]{4,8}$/.test(v.replace(/\s/g, ""));
+
+/** State from the first two digits of a GSTIN (place of supply for intra-state supplies) */
+const GST_STATES: Record<string, string> = {
+  "01": "Jammu and Kashmir", "02": "Himachal Pradesh", "03": "Punjab", "04": "Chandigarh", "05": "Uttarakhand",
+  "06": "Haryana", "07": "Delhi", "08": "Rajasthan", "09": "Uttar Pradesh", "10": "Bihar", "11": "Sikkim",
+  "12": "Arunachal Pradesh", "13": "Nagaland", "14": "Manipur", "15": "Mizoram", "16": "Tripura", "17": "Meghalaya",
+  "18": "Assam", "19": "West Bengal", "20": "Jharkhand", "21": "Odisha", "22": "Chhattisgarh", "23": "Madhya Pradesh",
+  "24": "Gujarat", "26": "Dadra and Nagar Haveli and Daman and Diu", "27": "Maharashtra", "29": "Karnataka", "30": "Goa",
+  "31": "Lakshadweep", "32": "Kerala", "33": "Tamil Nadu", "34": "Puducherry", "35": "Andaman and Nicobar Islands",
+  "36": "Telangana", "37": "Andhra Pradesh", "38": "Ladakh",
+};
+export const gstState = (gstin: string) => {
+  const code = gstin.trim().slice(0, 2);
+  return GST_STATES[code] ? `${code}-${GST_STATES[code]}` : null;
+};
+
 export interface CustomLine {
   description: string;
   quantity: number;
@@ -124,3 +159,11 @@ export function customTotals(lines: CustomLine[], inclusive: boolean) {
   const sum = (k: "taxable" | "cgst" | "sgst" | "tax" | "gross") => round2(rates.reduce((s, r) => s + r[k], 0));
   return { subtotal, rates, taxable: sum("taxable"), cgst: sum("cgst"), sgst: sum("sgst"), tax: sum("tax"), total: sum("gross") };
 }
+
+/**
+ * What a custom order's line quantity counts: nights only for a Guest House order billed
+ * as "Room / stay", else a plain quantity. Older orders saved without a bill type count
+ * as room bills (Guest House always started as one).
+ */
+export const quantityLabel = (category: string | null | undefined, billType: string | null | undefined): "Nights" | "Qty" =>
+  (category ?? "").trim().toLowerCase() === "guest house" && (billType ?? "room") === "room" ? "Nights" : "Qty";

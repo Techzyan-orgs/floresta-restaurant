@@ -87,11 +87,16 @@ export async function POST(req: NextRequest) {
 
     // sql.json sends a real jsonb object. JSON.stringify(...)::jsonb would be encoded again by the
     // driver into a jsonb *string*, so every field (customer.name first) would read as empty.
-    // v2 (migration 0016) returns the stored figures, including GST when the owner has switched it on
-    const [{ v2 }] = await sql<{ v2: boolean }[]>`select to_regprocedure('api.place_order_v2(jsonb)') is not null as v2`;
-    const [{ result }] = v2
-      ? await sql<{ result: PlacedOrder }[]>`select api.place_order_v2(${sql.json(payload)}) as result`
-      : await sql<{ result: PlacedOrder }[]>`select api.place_order_v1(${sql.json(payload)}) as result`;
+    // v2 (migration 0016) returns the stored figures, including GST when the owner has switched it on.
+    // Called directly; only a database without it (undefined function) gets v1.
+    let placed: { result: PlacedOrder }[];
+    try {
+      placed = await sql<{ result: PlacedOrder }[]>`select api.place_order_v2(${sql.json(payload)}) as result`;
+    } catch (err) {
+      if ((err as { code?: unknown } | null)?.code !== "42883") throw err;
+      placed = await sql<{ result: PlacedOrder }[]>`select api.place_order_v1(${sql.json(payload)}) as result`;
+    }
+    const [{ result }] = placed;
 
     if (!result.replay) {
       after(() =>

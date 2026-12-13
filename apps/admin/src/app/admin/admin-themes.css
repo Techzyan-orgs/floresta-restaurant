@@ -366,6 +366,294 @@
   --ring: #A1A1AA;
 }
 
+/* ---------- Aurora: teal with violet glow ---------- */
+:root[data-admin-theme="aurora"] .admin-theme {
+  --canvas: #F4FBFA;
+  --surface: #FFFFFF;
+  --surface-2: #E6F4F1;
+  --ink: #0B1F1D;
+  --ink-muted: #3F5B57;
+  --ink-subtle: #5E7773;
+  --line: #D5E8E4;
+  --line-strong: #94B5AF;
+  --brand: #0F766E;
+  --brand-hover: #115E59;
+  --on-brand: #FFFFFF;
+  --brand-text: #0F766E;
+  --brand-soft: #CCFBF1;
+  --brand-soft-ink: #134E4A;
+  --ring: #14B8A6;
+  --alert-from: #0F766E;
+  --alert-via: #7C3AED;
+  --alert-to: #C026D3;
+}
+:root.dark[data-admin-theme="aurora"] .admin-theme {
+  --canvas: #06110F;
+  --surface: #0D1F1C;
+  --surface-2: #14302B;
+  --ink: #ECFDF9;
+  --ink-muted: #B7D9D2;
+  --ink-subtle: #82ABA3;
+  --line: #173832;
+  --line-strong: #2F5E55;
+  --brand: #2DD4BF;
+  --brand-hover: #5EEAD4;
+  --on-brand: #042F2E;
+  --brand-text: #5EEAD4;
+  --brand-soft: #0E3A35;
+  --brand-soft-ink: #99F6E4;
+  --ring: #A78BFA;
+}
+
+/* ---------- Sunset: coral pink into amber ---------- */
+:root[data-admin-theme="sunset"] .admin-theme {
+  --canvas: #FFF8F5;
+  --surface: #FFFFFF;
+  --surface-2: #FDEDE6;
+  --ink: #2A1510;
+  --ink-muted: #6B4A40;
+  --ink-subtle: #86675D;
+  --line: #F3DCD3;
+  --line-strong: #D4A898;
+  --brand: #E11D74;
+  --brand-hover: #BE185D;
+  --on-brand: #FFFFFF;
+  --brand-text: #C0165F;
+  --brand-soft: #FCE7F3;
+  --brand-soft-ink: #831843;
+  --ring: #F472B6;
+  --alert-from: #E11D74;
+  --alert-via: #F97316;
+  --alert-to: #F59E0B;
+}
+:root.dark[data-admin-theme="sunset"] .admin-theme {
+  --canvas: #140A0C;
+  --surface: #22121A;
+  --surface-2: #311A25;
+  --ink: #FFF1F2;
+  --ink-muted: #F3C9D3;
+  --ink-subtle: #C995A3;
+  --line: #3A1D2A;
+  --line-strong: #6B3A4D;
+  --brand: #FB7185;
+  --brand-hover: #FDA4AF;
+  --on-brand: #2A0A14;
+  --brand-text: #FDA4AF;
+  --brand-soft: #4A1426;
+  --brand-soft-ink: #FECDD3;
+  --ring: #FB923C;
+}
+
+/* ---------- Neon: cyberpunk fuchsia and cyan ---------- */
+:root[data-admin-theme="neon"] .admin-theme {
+  --canvas: #F7F5FF;
+  --surface: #FFFFFF;
+  --surface-2: #EEEAFE;
+  --ink: #160F2E;
+  --ink-muted: #4B4470;
+  --ink-subtle: #6A6390;
+  --line: #E0DAFA;
+  --line-strong: #A79FD6;
+  --brand: #C026D3;
+  --brand-hover: #A21CAF;
+  --on-brand: #FFFFFF;
+  --brand-text: #A21CAF;
+  --brand-soft: #FAE8FF;
+  --brand-soft-ink: #701A75;
+  --ring: #06B6D4;
+  --alert-from: #C026D3;
+  --alert-via: #7C3AED;
+  --alert-to: #06B6D4;
+}
+:root.dark[data-admin-theme="neon"] .admin-theme {
+  --canvas: #07050F;
+  --surface: #110C22;
+  --surface-2: #1B1435;
+  --ink: #F5F3FF;
+  --ink-muted: #C4BCEB;
+  --ink-subtle: #9088BF;
+  --line: #241B45;
+  --line-strong: #4A3F80;
+  --brand: #E879F9;
+  --brand-hover: #F0ABFC;
+  --on-brand: #1A0420;
+  --brand-text: #22D3EE;
+  --brand-soft: #3B0F45;
+  --brand-soft-ink: #F5D0FE;
+  --ring: #22D3EE;
+}
+
+/* ---------- Royal Plum: deep purple with gold ---------- */
+:root[data-admin-theme="plum"] .admin-theme {
+  --admin-heading: var(--font-fraunces), Georgia, serif;
+  --admin-wordmark: var(--font-fraunces), Georgia, serif;
+  --admin-heading-weight: 600;
+  --canvas: #FAF7FB;
+  --surface: #FFFFFF;
+  --surface-2: #F2ECF4;
+  --ink: #24122B;
+  --ink-muted: #5E4A66;
+  --ink-subtle: #7A6682;
+  --line: #E7DDEB;
+  --line-strong: #B7A3BF;
+  --brand: #6B21A8;
+  --brand-hover: #581C87;
+  --on-brand: #FFFFFF;
+  --brand-text: #6B21A8;
+  --brand-soft: #F3E8FF;
+  --brand-soft-ink: #4C1D95;
+  --ring: #A855F7;
+  --alert-from: #6B21A8;
+  --alert-via: #9333EA;
+  --alert-to: #CA8A04;
+}
+:root.dark[data-admin-theme="plum"] .admin-theme {
+  --canvas: #0E0811;
+  --surface: #1A1020;
+  --surface-2: #26182E;
+  --ink: #FAF5FF;
+  --ink-muted: #D8C7E2;
+  --ink-subtle: #A893B5;
+  --line: #2F1F38;
+  --line-strong: #56406A;
+  --brand: #E9B949;
+  --brand-hover: #F5D27A;
+  --on-brand: #1A1020;
+  --brand-text: #F5D27A;
+  --brand-soft: #3A2A0F;
+  --brand-soft-ink: #FDE7A8;
+  --ring: #E9B949;
+}
+
+/* ---------- Matcha: soft sage and olive ---------- */
+:root[data-admin-theme="matcha"] .admin-theme {
+  --canvas: #F6F8F2;
+  --surface: #FFFFFF;
+  --surface-2: #ECF0E4;
+  --ink: #1B2314;
+  --ink-muted: #4C5842;
+  --ink-subtle: #69745E;
+  --line: #DDE4D2;
+  --line-strong: #A7B394;
+  --brand: #4D7C0F;
+  --brand-hover: #3F6212;
+  --on-brand: #FFFFFF;
+  --brand-text: #4D7C0F;
+  --brand-soft: #ECFCCB;
+  --brand-soft-ink: #365314;
+  --ring: #84CC16;
+  --alert-from: #4D7C0F;
+  --alert-via: #65A30D;
+  --alert-to: #CA8A04;
+}
+:root.dark[data-admin-theme="matcha"] .admin-theme {
+  --canvas: #0B0E08;
+  --surface: #151A10;
+  --surface-2: #1F2618;
+  --ink: #F7FEE7;
+  --ink-muted: #CFDABF;
+  --ink-subtle: #9DAA8B;
+  --line: #252E1C;
+  --line-strong: #4A5838;
+  --brand: #A3E635;
+  --brand-hover: #BEF264;
+  --on-brand: #1A2E05;
+  --brand-text: #BEF264;
+  --brand-soft: #26350F;
+  --brand-soft-ink: #D9F99D;
+  --ring: #A3E635;
+}
+
+/* ---------- East Bengal: the club's red and gold (colours only) ---------- */
+:root[data-admin-theme="eastbengal"] .admin-theme {
+  --admin-heading: var(--font-fraunces), Georgia, serif;
+  --admin-wordmark: var(--font-fraunces), Georgia, serif;
+  --admin-heading-weight: 700;
+  --canvas: #FFFBF0;
+  --surface: #FFFFFF;
+  --surface-2: #FFF3D1;
+  --ink: #1F1414;
+  --ink-muted: #5C4A40;
+  --ink-subtle: #7A665A;
+  --line: #F2E3BC;
+  --line-strong: #D9B865;
+  --brand: #D71920;
+  --brand-hover: #B01218;
+  --on-brand: #FFFFFF;
+  --brand-text: #C0161C;
+  --brand-soft: #FFC72C;
+  --brand-soft-ink: #5A0A0A;
+  --ring: #FFC72C;
+  --alert-from: #D71920;
+  --alert-via: #E8401C;
+  --alert-to: #FFC72C;
+}
+:root.dark[data-admin-theme="eastbengal"] .admin-theme {
+  --canvas: #121212;
+  --surface: #1C1C1C;
+  --surface-2: #262626;
+  --ink: #FAFAFA;
+  --ink-muted: #D4D4D4;
+  --ink-subtle: #A3A3A3;
+  --line: #2E2E2E;
+  --line-strong: #525252;
+  --brand: #D71920;
+  --brand-hover: #EF2B32;
+  --on-brand: #FFFFFF;
+  --brand-text: #FFC72C;
+  --brand-soft: #3D2F00;
+  --brand-soft-ink: #FFD95C;
+  --ring: #FFC72C;
+  --alert-from: #D71920;
+  --alert-via: #E8401C;
+  --alert-to: #FFC72C;
+}
+
+/* ---------- Mohun Bagan: the club's maroon and green (colours only) ---------- */
+:root[data-admin-theme="mohunbagan"] .admin-theme {
+  --admin-heading: var(--font-fraunces), Georgia, serif;
+  --admin-wordmark: var(--font-fraunces), Georgia, serif;
+  --admin-heading-weight: 700;
+  --canvas: #EAF5EE;
+  --surface: #FFFFFF;
+  --surface-2: #D3EBDB;
+  --ink: #1C0A10;
+  --ink-muted: #4A3038;
+  --ink-subtle: #66505A;
+  --line: #B9DCC5;
+  --line-strong: #5FA67C;
+  --brand: #8A1538;
+  --brand-hover: #6E0F2C;
+  --on-brand: #FFFFFF;
+  --brand-text: #8A1538;
+  --brand-soft: #00703C;
+  --brand-soft-ink: #FFFFFF;
+  --ring: #00703C;
+  --alert-from: #8A1538;
+  --alert-via: #5A1A3A;
+  --alert-to: #00703C;
+}
+:root.dark[data-admin-theme="mohunbagan"] .admin-theme {
+  --canvas: #03170C;
+  --surface: #082615;
+  --surface-2: #0D341E;
+  --ink: #EEF8F1;
+  --ink-muted: #BFDCC9;
+  --ink-subtle: #86AE94;
+  --line: #124A2A;
+  --line-strong: #2C7048;
+  --brand: #8A1538;
+  --brand-hover: #A61C45;
+  --on-brand: #FFFFFF;
+  --brand-text: #4ADE80;
+  --brand-soft: #00703C;
+  --brand-soft-ink: #E6FFEF;
+  --ring: #4ADE80;
+  --alert-from: #8A1538;
+  --alert-via: #5A1A3A;
+  --alert-to: #00703C;
+}
+
 /* ---------- Type: headings/figures and the wordmark follow the theme's fonts ---------- */
 .admin-theme .font-display {
   font-family: var(--admin-heading);

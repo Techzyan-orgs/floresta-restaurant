@@ -9,6 +9,7 @@ import { Modal } from "@shared/components/ui/Modal";
 import type { CategoryRow, MenuItemRow, OrderRow, VariantRow } from "@/lib/admin/types";
 import { cn, formatINR } from "@shared/lib/format";
 import { apiGet, apiPost } from "@/lib/api";
+import type { CounterOffer } from "@/app/api/admin/pos-menu/route";
 import { CHARGE_TYPES, MAX_CHARGE_AMOUNT, MAX_CHARGES, counterTotals, type ChargeType } from "@/lib/admin/billing";
 
 /**
@@ -51,6 +52,25 @@ const PAY_MODES: { id: PayMode; label: string }[] = [
   { id: "card", label: "Card" },
 ];
 
+/** The same amount the database works out for an offer (percentage capped by max_discount, or flat). */
+export function counterOfferDiscount(o: CounterOffer, subtotal: number): number {
+  let d = o.discount_type === "percentage" ? Math.round(subtotal * o.discount_value) / 100 : o.discount_value;
+  if (o.max_discount !== null) d = Math.min(d, o.max_discount);
+  return Math.max(0, Math.min(d, subtotal));
+}
+
+const offerLabel = (o: CounterOffer) =>
+  [
+    o.title,
+    o.discount_type === "percentage"
+      ? `${o.discount_value}% off${o.max_discount !== null ? ` (up to ${formatINR(o.max_discount)})` : ""}`
+      : `${formatINR(o.discount_value)} off`,
+    o.min_order_amount > 0 ? `min ${formatINR(o.min_order_amount)}` : null,
+    o.coupon_code ? `code ${o.coupon_code}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
 const newKey = () => `staff_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
 
 export function NewOrderModal({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (ref: string) => void }) {
@@ -87,12 +107,17 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
   const [discType, setDiscType] = useState<"none" | "flat" | "percentage">("none");
   const [discValue, setDiscValue] = useState("");
   const [discReason, setDiscReason] = useState("");
+  // Offers running now (database 1.24.0). undefined = not chosen yet: the running offer is preselected
+  const [offers, setOffers] = useState<CounterOffer[]>([]);
+  const [offerChoice, setOfferChoice] = useState<string | null | undefined>(undefined);
   // Most a staff member may give (% of the bill), set by the owner on the Staff page. 0 = managers only.
   const [staffDiscLimit, setStaffDiscLimit] = useState(0);
   // Extra charges (delivery, packaging, …) and optional GST (CGST 2.5% + SGST 2.5%)
   const [charges, setCharges] = useState<{ id: number; type: ChargeType; label: string; amount: string }[]>([]);
   const chargeId = useRef(0);
   const [gst, setGst] = useState(false);
+  // From database 1.26.0 GST needs the outlet's GSTIN
+  const gstAllowed = !(billing.gstinRequired && !billing.outletGstin);
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -106,6 +131,7 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
         overrides: Override[];
         tax: { rate: number; included: boolean };
         staffDiscLimit: number;
+        offers?: CounterOffer[];
       }>("pos-menu");
       setItems(m.items);
       setCats(m.categories);
@@ -113,6 +139,7 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
       setOverrides(new Map(m.overrides.map((r) => [r.item_id, r])));
       setTax(m.tax);
       setStaffDiscLimit(m.staffDiscLimit);
+      setOffers(m.offers ?? []);
     } catch (err) {
       setLoadError(errorText(err));
     }
@@ -157,13 +184,29 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
 
   const subtotal = lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
   const discNum = Number(discValue) || 0;
-  const discount =
+  // By default the offer the website applies by itself (no code), else the first running one
+  const defaultOffer = offers.find((o) => !o.coupon_code) ?? offers[0] ?? null;
+  const offer = offerChoice === undefined ? (discType === "none" ? defaultOffer : null) : (offers.find((o) => o.id === offerChoice) ?? null);
+  const offerShort = offer ? Math.max(0, offer.min_order_amount - subtotal) : 0;
+  const offerApplies = !!offer && subtotal > 0 && offerShort === 0;
+  const offerDiscount = offerApplies ? counterOfferDiscount(offer, subtotal) : 0;
+  const manualDiscount =
     discType === "none" ? 0 : Math.min(subtotal, discType === "percentage" ? Math.round(subtotal * Math.min(discNum, 100)) / 100 : discNum);
+  const discount = offerApplies ? offerDiscount : manualDiscount;
+  const chooseDiscType = (id: "none" | "flat" | "percentage") => {
+    setDiscType(id);
+    // A typed discount replaces the offer (the two don't combine)
+    if (id !== "none") setOfferChoice(null);
+  };
+  const chooseOffer = (id: string) => {
+    setOfferChoice(id || null);
+    if (id) setDiscType("none");
+  };
   const totals = counterTotals({
     subtotal,
     discount,
     charges: charges.map((c) => ({ type: c.type, label: c.label, amount: Number(c.amount) || 0 })),
-    gst,
+    gst: gstAllowed && gst,
     cafeTax: tax,
     gstInclusive: billing.gstInclusive,
   });
@@ -190,7 +233,7 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
       if (c.type === "other" && !c.label.trim()) return setError('Describe the "Other" charge (e.g. Corkage).');
       if (!(amt > 0) || amt > MAX_CHARGE_AMOUNT) return setError(`Enter an amount for each extra charge (up to ${formatINR(MAX_CHARGE_AMOUNT)}).`);
     }
-    if (discType !== "none" && !isManager && discount > Math.round(subtotal * staffDiscLimit) / 100)
+    if (discType !== "none" && !isManager && manualDiscount > Math.round(subtotal * staffDiscLimit) / 100)
       return setError(`You can give at most ${staffDiscLimit}% off. Ask a manager for a bigger discount.`);
 
     setSaving(true);
@@ -206,15 +249,16 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
           status: confirmed ? "confirmed" : "pending",
           paid,
           payment_mode: payMode,
-          discount_type: discType,
-          discount_value: discType === "none" ? null : discNum,
-          discount_reason: discReason.trim(),
+          discount_type: offerApplies ? "none" : discType,
+          discount_value: offerApplies || discType === "none" ? null : discNum,
+          discount_reason: offerApplies ? "" : discReason.trim(),
+          ...(offerApplies && offer ? { offer_id: offer.id } : {}),
           extra_charges: charges.map((c) => ({ type: c.type, label: c.type === "other" ? c.label.trim() : undefined, amount: Number(c.amount) })),
-          gst,
+          gst: gstAllowed && gst,
           lines: lines.map((l) => ({ item_id: l.itemId, variant_id: l.variantId ?? null, quantity: l.quantity })),
       });
       // Before migration 0013 the database ignores charges and GST: say so instead of failing silently
-      if ((charges.length > 0 || gst) && res.charges === undefined) {
+      if ((charges.length > 0 || (gstAllowed && gst)) && res.charges === undefined) {
         window.alert(
           `Order ${res.order_ref} was created WITHOUT the extra charges and GST: the database needs an update (migration 0013). Ask the owner to run it.`
         );
@@ -435,6 +479,25 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
             </div>
             )}
 
+            {offers.length > 0 && (
+              <div>
+                <label htmlFor="counter-offer" className="mb-1.5 block text-xs font-semibold text-ink-muted">
+                  Offer
+                </label>
+                <select id="counter-offer" value={offer?.id ?? ""} onChange={(e) => chooseOffer(e.target.value)} className={inputClass}>
+                  <option value="">No offer</option>
+                  {offers.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {offerLabel(o)}
+                    </option>
+                  ))}
+                </select>
+                {offer && offerShort > 0 && subtotal > 0 && (
+                  <p className="mt-1 text-[11px] text-ink-subtle">Add {formatINR(offerShort)} more to apply this offer.</p>
+                )}
+              </div>
+            )}
+
             {canDiscount ? (
               <div>
                 <p className="mb-1.5 text-xs font-semibold text-ink-muted">
@@ -448,7 +511,7 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
                       ["percentage", "% off"],
                     ] as const
                   ).map(([id, label]) => (
-                    <button key={id} type="button" aria-pressed={discType === id} onClick={() => setDiscType(id)} className={seg(discType === id)}>
+                    <button key={id} type="button" aria-pressed={discType === id} onClick={() => chooseDiscType(id)} className={seg(discType === id)}>
                       {label}
                     </button>
                   ))}
@@ -532,7 +595,12 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
             </div>
 
             {/* GST: with tax-inclusive prices the bill gets its GST lines on "Generate bill" (or here), the total never changes */}
-            {billing.gstInclusive && billing.invoiceOnDemand ? (
+            {billing.gstinRequired && !billing.outletGstin ? (
+              <p className="rounded-xl border border-line bg-surface p-2.5 text-xs text-ink-subtle">
+                <span className="block font-semibold text-ink">No GST on this bill</span>
+                GST can be charged once the owner adds the outlet&apos;s GSTIN in Payments &amp; GST.
+              </p>
+            ) : billing.gstInclusive && billing.invoiceOnDemand ? (
               <p className="rounded-xl border border-line bg-surface p-2.5 text-xs text-ink-subtle">
                 <span className="block font-semibold text-ink">Prices include GST</span>
                 Press <strong>Generate bill</strong> on the order to issue the tax invoice (CGST 2.5% + SGST 2.5% shown inside the total).
@@ -559,7 +627,7 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
               </div>
               {discount > 0 && (
                 <div className="flex justify-between text-success-ink">
-                  <dt>Discount</dt>
+                  <dt>{offerApplies && offer ? `Offer (${offer.title})` : "Discount"}</dt>
                   <dd className="tabular-nums">−{formatINR(discount)}</dd>
                 </div>
               )}
@@ -571,7 +639,7 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
                   </div>
                 ) : null
               )}
-              {gst ? (
+              {gstAllowed && gst ? (
                 <>
                   {billing.gstInclusive && (
                     <div className="flex justify-between text-ink-muted">

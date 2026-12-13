@@ -49,14 +49,13 @@ export function LegalContact() {
   const { legal, contact } = site;
   return (
     <>
-      <h2>Contact and grievances</h2>
+      <h2>Contact</h2>
       <p>
         {legal.businessName}, {contact.addressLines.join(", ")}.
       </p>
       <p>
-        Grievance officer: <strong>{legal.grievanceOfficer}</strong>, <a href={`mailto:${legal.grievanceEmail}`}>{legal.grievanceEmail}</a>, phone{" "}
-        <a href={`tel:${contact.phoneE164}`}>{contact.phoneDisplay}</a>. We acknowledge complaints within 48 hours and aim to resolve them within 30
-        days.
+        Questions or complaints: call <a href={`tel:${contact.phoneE164}`}>{contact.phoneDisplay}</a>. We acknowledge complaints within 48 hours and
+        aim to resolve them within 30 days.
       </p>
       <p>FSSAI licence no. {legal.fssaiLicence}.</p>
     </>

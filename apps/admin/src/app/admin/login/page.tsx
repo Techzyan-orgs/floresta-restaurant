@@ -25,8 +25,6 @@ export default function AdminLoginPage() {
   const [mfaStep, setMfaStep] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
-  const [forgot, setForgot] = useState(false);
   const [configured, setConfigured] = useState(true);
   const [captcha, setCaptcha] = useState<string | null>(null);
   const captchaRef = useRef<TurnstileHandle>(null);
@@ -57,28 +55,6 @@ export default function AdminLoginPage() {
       setPassword("");
       if (res.mfa) setMfaStep(true);
       else router.replace(nextPath());
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      captchaRef.current?.reset();
-      setCaptcha(null);
-      setBusy(false);
-    }
-  }
-
-  /** Sends a password-reset link (Supabase Auth email) that opens /admin/reset */
-  async function onForgot(e: FormEvent) {
-    e.preventDefault();
-    if (busy) return;
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError("Enter the email address you sign in with.");
-    if (TURNSTILE_ENABLED && !captcha) return setError("Please complete the security check.");
-    setBusy(true);
-    setError(null);
-    try {
-      // Same answer whether or not the address has an account, so the form can't be used to probe for staff emails
-      await apiPost("auth/forgot", { email: email.trim(), captchaToken: captcha });
-      setInfo("If that email belongs to a staff account, a link to set a new password is on its way. It works once, for one hour.");
-      setForgot(false);
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -157,25 +133,6 @@ export default function AdminLoginPage() {
               Use a different account
             </button>
           </form>
-        ) : forgot ? (
-          <form onSubmit={onForgot} className="space-y-4">
-            <div className="text-center">
-              <h1 className="font-display text-lg font-semibold text-ink">Reset your password</h1>
-              <p className="mt-1 text-sm text-ink-muted">We&apos;ll email you a link to choose a new password.</p>
-            </div>
-            <div className="relative">
-              <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-subtle" aria-hidden />
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required aria-label="Email" placeholder="you@example.com" className={cn(inputClass, "pl-9")} />
-            </div>
-            {TURNSTILE_ENABLED && <TurnstileWidget ref={captchaRef} action="login" onToken={setCaptcha} />}
-            {error && <Notice tone="error">{error}</Notice>}
-            <button type="submit" disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-2.5 text-sm font-semibold text-on-brand shadow-sm transition hover:bg-brand-hover disabled:opacity-60">
-              {busy ? <Spinner /> : <Mail className="size-4" aria-hidden />} Send reset link
-            </button>
-            <button type="button" onClick={() => { setForgot(false); setError(null); }} className="w-full text-center text-xs font-medium text-ink-muted hover:text-ink">
-              Back to sign in
-            </button>
-          </form>
         ) : (
           <form onSubmit={onPassword} className="space-y-4">
             <div className="text-center">
@@ -219,7 +176,6 @@ export default function AdminLoginPage() {
               </div>
             </div>
             {TURNSTILE_ENABLED && <TurnstileWidget ref={captchaRef} action="login" onToken={setCaptcha} />}
-            {info && <Notice tone="success">{info}</Notice>}
             {error && <Notice tone="error">{error}</Notice>}
             <button
               type="submit"
@@ -228,10 +184,7 @@ export default function AdminLoginPage() {
             >
               {busy ? <Spinner /> : <LogIn className="size-4" aria-hidden />} Sign in
             </button>
-            <button type="button" onClick={() => { setForgot(true); setError(null); setInfo(null); }} className="w-full text-center text-xs font-medium text-brand-text hover:underline">
-              Forgot your password?
-            </button>
-            <p className="text-center text-[11px] text-ink-subtle">Accounts are created by the owner. There is no public sign-up.</p>
+            <p className="text-center text-[11px] text-ink-subtle">Accounts are created by the owner. Forgot your password? Ask the owner to reset it.</p>
           </form>
         )}
 

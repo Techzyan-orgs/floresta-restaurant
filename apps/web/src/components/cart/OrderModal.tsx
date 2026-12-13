@@ -9,6 +9,7 @@ import {
   FileText,
   Hash,
   Loader2,
+  LocateFixed,
   MapPin,
   Minus,
   Phone,
@@ -81,6 +82,42 @@ export function OrderModal({ menu, offer = null }: { menu: MenuItem[]; offer?: C
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [pincode, setPincode] = useState("");
+  // "Use my current location": browser position -> street address (/api/locate)
+  const [locating, setLocating] = useState(false);
+  const [locateMsg, setLocateMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  function locateMe() {
+    if (!("geolocation" in navigator)) return setLocateMsg({ ok: false, text: "Your browser can't share its location. Please type your address." });
+    setLocating(true);
+    setLocateMsg(null);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const res = await fetch("/api/locate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+          });
+          const data = (await res.json().catch(() => ({}))) as { address?: string; pincode?: string; error?: string };
+          if (!res.ok || !data.address) throw new Error(data.error || "Couldn't look up your address. Please type it.");
+          setAddress(data.address.slice(0, STREET_MAX));
+          if (data.pincode) setPincode(data.pincode);
+          setLocateMsg({ ok: true, text: "Filled from your location. Please add your flat / house number and check it." });
+        } catch (err) {
+          setLocateMsg({ ok: false, text: err instanceof Error ? err.message : "Couldn't look up your address. Please type it." });
+        } finally {
+          setLocating(false);
+        }
+      },
+      (err) => {
+        setLocating(false);
+        setLocateMsg({
+          ok: false,
+          text: err.code === err.PERMISSION_DENIED ? "Location permission was blocked. Allow it in your browser, or type your address." : "Couldn't get your location. Please type your address.",
+        });
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
+    );
+  }
   const [notes, setNotes] = useState("");
   const [coupon, setCoupon] = useState("");
   const [payment, setPayment] = useState<PaymentMode>("cash");
@@ -503,6 +540,21 @@ export function OrderModal({ menu, offer = null }: { menu: MenuItem[]; offer?: C
                 <label htmlFor="tray-address" className="flex items-center gap-1 text-xs font-bold text-ink">
                   <MapPin className="size-3.5 text-brand-text" aria-hidden /> Delivery address <span className="text-danger">*</span>
                 </label>
+                <button
+                  type="button"
+                  onClick={locateMe}
+                  disabled={locating}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-brand/40 bg-surface px-3 py-2 text-xs font-bold text-brand-text transition hover:bg-brand-soft disabled:opacity-60"
+                >
+                  {locating ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <LocateFixed className="size-4" aria-hidden />}
+                  {locating ? "Finding your location…" : "Use my current location"}
+                </button>
+                {locateMsg && (
+                  <p role="status" className={cn("text-[11px] font-semibold", locateMsg.ok ? "text-success-ink" : "text-danger-ink")}>
+                    {locateMsg.text}
+                    {locateMsg.ok && <span className="font-normal text-ink-subtle"> Address data © OpenStreetMap contributors.</span>}
+                  </p>
+                )}
                 <div className="relative">
                   <MapPin className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-subtle" aria-hidden />
                   <input id="tray-address" value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="street-address" maxLength={STREET_MAX} placeholder="Flat / house no., street, landmark" className={field} />

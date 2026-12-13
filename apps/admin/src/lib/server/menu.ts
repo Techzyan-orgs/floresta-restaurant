@@ -6,7 +6,7 @@ import { must } from "./errors";
 import { fetchAll } from "./fetchAll";
 
 const ITEM_COLUMNS =
-  "id, category_id, name, description, portion, diet, price, is_available, is_bestseller, is_chefs_pick, is_spicy, is_new, image_url, tags, sort_order, menu_item_variants(id, label, price, diet, is_available, sort_order)";
+  "id, item_no, category_id, name, description, portion, diet, price, is_available, is_bestseller, is_chefs_pick, is_spicy, is_new, image_url, tags, sort_order, menu_item_variants(id, label, price, diet, is_available, sort_order)";
 
 /** Every dish on the menu (not removed) with its options, in menu order. */
 export async function menuItems(db: SupabaseClient): Promise<MenuItemRow[]> {

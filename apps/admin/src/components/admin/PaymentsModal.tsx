@@ -3,6 +3,7 @@
 import { Check, Undo2 } from "lucide-react";
 import { useCallback, useRef, useState, type FormEvent } from "react";
 import { useAdmin } from "@/components/admin/AdminProvider";
+import { OrderHoldNotice, useOrderHold } from "@/components/admin/OrderHold";
 import { Loading, Notice, Spinner, errorText, inputClass, useLoader } from "@/components/admin/ui";
 import { Modal } from "@shared/components/ui/Modal";
 import { cn, formatINR } from "@shared/lib/format";
@@ -50,6 +51,7 @@ function Payments({ order, onChanged }: { order: OrderRow; onChanged: () => void
   const idemKey = useRef(newKey());
   const legacyPaid = order.payment_status === "paid" && order.attributes?.amount_paid == null;
   const closed = order.status === "cancelled" || order.payment_status === "refunded";
+  const hold = useOrderHold(order, "payment", onChanged);
 
   const load = useCallback(async () => {
     try {
@@ -116,6 +118,7 @@ function Payments({ order, onChanged }: { order: OrderRow; onChanged: () => void
         </h2>
         <p className="text-sm text-ink-muted">{order.customer_name?.trim() || "No name"}</p>
       </div>
+      <OrderHoldNotice hold={hold} />
 
       <dl className="grid grid-cols-3 gap-2 text-center">
         {(
@@ -154,7 +157,7 @@ function Payments({ order, onChanged }: { order: OrderRow; onChanged: () => void
               {isManager && !p.voided_at && (
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || !hold.ready}
                   onClick={() => void voidPayment(p)}
                   className="flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-ink-muted hover:bg-surface-2 hover:text-ink disabled:opacity-50"
                 >
@@ -184,14 +187,14 @@ function Payments({ order, onChanged }: { order: OrderRow; onChanged: () => void
                 <option value="cash">Cash</option>
                 <option value="upi">UPI</option>
                 <option value="card">Card</option>
-                <option value="online">Online</option>
+                <option value="online">Bank</option>
               </select>
             </div>
           </div>
           <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="Note (optional), e.g. advance for the room" aria-label="Payment note" className={inputClass} />
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || !hold.ready}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-on-brand shadow-card transition hover:bg-brand-hover disabled:opacity-50"
           >
             {busy ? <Spinner className="size-4" /> : <Check className="size-4" aria-hidden />}

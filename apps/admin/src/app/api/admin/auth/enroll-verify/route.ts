@@ -2,6 +2,7 @@ import { z } from "zod";
 import { adminPost } from "@/lib/server/adminRoute";
 import { withTokens } from "@/lib/server/auth";
 import { AdminError } from "@/lib/server/errors";
+import { forgetMfa } from "@/lib/server/mfaStatus";
 import { sessionClient } from "@/lib/server/supabase";
 
 const Input = z.strictObject({
@@ -17,6 +18,7 @@ export const POST = adminPost({ input: Input, limit: { windowS: 600, max: 10 } }
   const { error: err } = await client.auth.mfa.challengeAndVerify({ factorId: input.factorId, code: input.code });
   if (err) throw new AdminError(400, "That code didn't work. Check the time on your phone and try the newest code.", "BAD_CODE");
   const { data } = await client.auth.getSession();
+  forgetMfa(s.uid);
   if (data.session) setSession(withTokens(s, data.session));
   return { ok: true };
 });

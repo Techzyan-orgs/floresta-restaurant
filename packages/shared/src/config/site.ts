@@ -103,7 +103,7 @@ export const site = {
 
   /**
    * Legal details shown in the footer and on /privacy, /terms, /refund-policy.
-   * PLACEHOLDER: all four must come from the owner before launch.
+   * Confirmed with the owner.
    */
   legal: {
     /** 14-digit FSSAI licence / registration number (mandatory on food business websites) */
@@ -111,10 +111,7 @@ export const site = {
     /** 15-character GSTIN, printed on bills that include GST. Empty = not printed. */
     gstin: "19AWRPS9542G3ZL",
     /** Registered business name (proprietorship / LLP / company) that runs Floresta */
-    businessName: "Floresta (legal entity name to be added)",
-    /** Grievance officer for privacy and consumer complaints (DPDP Act 2023, Consumer Protection (E-Commerce) Rules 2020) */
-    grievanceOfficer: "Name to be added",
-    grievanceEmail: "hello@floresta.example.com",
+    businessName: "Floresta Restaurant and Guest House",
     /** Date the policies were last updated (YYYY-MM-DD) */
     policiesUpdated: "2026-12-05",
   },
