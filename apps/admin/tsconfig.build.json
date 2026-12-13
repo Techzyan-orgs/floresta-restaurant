@@ -1,0 +1,5 @@
+{
+  "//": "Used by next build (next.config.ts typescript.tsconfigPath): the app without its tests, whose tools (vitest) the deployed app doesn't install. npm run typecheck still checks everything through tsconfig.json.",
+  "extends": "./tsconfig.json",
+  "exclude": ["node_modules", "tests", "vitest.config.mts"]
+}

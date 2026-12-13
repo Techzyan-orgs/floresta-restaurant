@@ -50,6 +50,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // The build checks the app without its tests (see tsconfig.build.json)
+  typescript: { tsconfigPath: "tsconfig.build.json" },
   poweredByHeader: false,
   images: {
     remotePatterns: supabaseHost
