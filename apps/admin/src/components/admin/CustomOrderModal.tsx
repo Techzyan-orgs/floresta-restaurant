@@ -9,6 +9,7 @@ import { cn, formatINR } from "@shared/lib/format";
 import { apiPost } from "@/lib/api";
 import { BILL_TYPES, CUSTOM_GST_RATES, customTotals, isGstin, isSac, quantityLabel, roomGstRate } from "@/lib/admin/billing";
 import type { BillType } from "@/lib/admin/types";
+import { BackdateField, backdateValue, noBackdate } from "@/components/admin/BackdateField";
 
 /**
  * Custom order (any member from migration 0026; managers and owners before): a bill for anything that isn't on the menu,
@@ -59,7 +60,10 @@ export function CustomOrderModal({ open, onClose, onCreated }: { open: boolean; 
 }
 
 function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: (ref: string) => void }) {
-  const { billing } = useAdmin();
+  const { billing, isManager } = useAdmin();
+  // Entered later: the time the order was actually taken (managers and owners, database 1.27.0)
+  const canBackdate = isManager && !!billing.orderEdits;
+  const [backdate, setBackdate] = useState(noBackdate);
   // From database 1.26.0 GST needs the outlet's GSTIN
   // (not known to be missing: when it couldn't be read, the database still checks it)
   const noGstin = !!billing.gstinRequired && !billing.outletGstin && !billing.gstinUnknown;
@@ -135,6 +139,8 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
     const sendBuyer = billing.gstDocs && asBusiness && (buyer.name.trim() || buyer.gstin.trim() || buyer.address.trim());
     if (sendBuyer && buyer.gstin.trim() && !isGstin(buyer.gstin)) return setError("That GSTIN doesn't look right. It has 15 characters, like 19ABCDE1234F1Z5.");
     if (sendBuyer && buyer.name.trim().length < 2) return setError("Enter the business name for the bill.");
+    const when = backdateValue(canBackdate ? backdate : { ...backdate, on: false });
+    if (!when.ok) return setError(when.error);
 
     setSaving(true);
     try {
@@ -154,6 +160,7 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
         status,
         payment_mode: payMode,
         amount_paid: Math.round(receivedNum * 100) / 100,
+        ...(when.iso ? { ordered_at: when.iso } : {}),
       });
       onCreated(res.order_ref);
       onClose();
@@ -420,6 +427,9 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
               </div>
               )}
             </div>
+            {canBackdate && (
+              <BackdateField value={backdate} onChange={setBackdate} note={receivedNum > 0 ? "The payment is recorded with the time you enter it." : undefined} />
+            )}
           </div>
         </section>
       </div>

@@ -182,7 +182,7 @@ export default function BookingsPage() {
         title="Bookings"
         description="Table and celebration requests from the website. Confirm or decline each one, then call or WhatsApp the guest."
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {isManager && (
               <button type="button" onClick={exportCsv} disabled={!visible?.length} className="flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink-muted hover:text-ink disabled:opacity-50">
                 <Download className="size-3.5" aria-hidden /> Export CSV

@@ -11,6 +11,7 @@ import { cn, formatINR } from "@shared/lib/format";
 import { apiGet, apiPost } from "@/lib/api";
 import type { CounterOffer } from "@/app/api/admin/pos-menu/route";
 import { CHARGE_TYPES, MAX_CHARGE_AMOUNT, MAX_CHARGES, counterTotals, type ChargeType } from "@/lib/admin/billing";
+import { BackdateField, backdateValue, noBackdate } from "@/components/admin/BackdateField";
 
 /**
  * Spicy Garden's ManualOrderModal (admin "New order"): staff take a counter,
@@ -18,6 +19,9 @@ import { CHARGE_TYPES, MAX_CHARGE_AMOUNT, MAX_CHARGES, counterTotals, type Charg
  * the ticket, customer, service type, payment and (managers) a discount.
  * Prices shown here are a preview: api.create_staff_order_v1 prices every line
  * from the menu again (migration 0008).
+ *
+ * With `edit` the same form changes an existing counter order until its bill is
+ * generated (api.update_staff_order_v1, database 1.27.0).
  */
 
 type OrderType = OrderRow["order_type"];
@@ -73,16 +77,43 @@ const offerLabel = (o: CounterOffer) =>
 
 const newKey = () => `staff_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
 
-export function NewOrderModal({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (ref: string) => void }) {
+/** An order that may be changed in "Edit order": a counter order without a bill yet */
+export function canEditOrder(o: OrderRow): boolean {
+  return (
+    o.source === "pos" &&
+    o.order_type !== "custom" &&
+    !o.attributes?.invoice_no &&
+    o.status !== "cancelled" &&
+    o.payment_status !== "refunded" &&
+    (o.order_items ?? []).length > 0 &&
+    (o.order_items ?? []).every((i) => !!i.item_id)
+  );
+}
+
+export function NewOrderModal({
+  open,
+  onClose,
+  onCreated,
+  edit,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreated: (ref: string, edited?: boolean) => void;
+  /** Edit this order instead of making a new one */
+  edit?: OrderRow | null;
+}) {
   return (
     <Modal open={open} onClose={onClose} labelledBy="new-order-title" size="2xl" flush>
-      {open && <NewOrderForm onClose={onClose} onCreated={onCreated} />}
+      {open && <NewOrderForm key={edit?.id ?? "new"} onClose={onClose} onCreated={onCreated} edit={edit ?? null} />}
     </Modal>
   );
 }
 
-function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: (ref: string) => void }) {
+const realPhone = (p: string | null | undefined) => (p && !/^0+$/.test(p) ? p : "");
+
+function NewOrderForm({ onClose, onCreated, edit }: { onClose: () => void; onCreated: (ref: string, edited?: boolean) => void; edit: OrderRow | null }) {
   const { isManager, branch, billing } = useAdmin();
+  const ea = edit?.attributes ?? {};
 
   // Menu
   const [items, setItems] = useState<MenuItemRow[] | null>(null);
@@ -94,28 +125,45 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
   const [query, setQuery] = useState("");
 
   // Ticket
-  const [lines, setLines] = useState<Line[]>([]);
-  const [type, setType] = useState<OrderType>("dine-in");
-  const [table, setTable] = useState("");
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
-  const [notes, setNotes] = useState("");
+  const [lines, setLines] = useState<Line[]>(() =>
+    (edit?.order_items ?? []).map((i) => ({
+      key: i.variant_id ? `${i.item_id}:${i.variant_id}` : String(i.item_id),
+      itemId: String(i.item_id),
+      variantId: i.variant_id ?? undefined,
+      name: i.item_name,
+      variantLabel: i.variant_label ?? undefined,
+      diet: i.diet === "nonveg" ? "nonveg" : "veg",
+      unitPrice: Number(i.unit_price),
+      quantity: i.quantity,
+    }))
+  );
+  const [type, setType] = useState<OrderType>(edit && edit.order_type !== "custom" ? edit.order_type : "dine-in");
+  const [table, setTable] = useState(ea.table ?? "");
+  const [name, setName] = useState(edit?.customer_name ?? "");
+  const [phone, setPhone] = useState(realPhone(edit?.customer_phone));
+  const [address, setAddress] = useState(edit?.delivery_address ?? "");
+  const [notes, setNotes] = useState(edit?.notes ?? "");
   const [confirmed, setConfirmed] = useState(true);
   const [paid, setPaid] = useState(false);
-  const [payMode, setPayMode] = useState<PayMode>("cash");
-  const [discType, setDiscType] = useState<"none" | "flat" | "percentage">("none");
-  const [discValue, setDiscValue] = useState("");
-  const [discReason, setDiscReason] = useState("");
+  const [payMode, setPayMode] = useState<PayMode>(edit && edit.payment_mode !== "online" ? edit.payment_mode : "cash");
+  const [discType, setDiscType] = useState<"none" | "flat" | "percentage">(edit?.offer_id ? "none" : (ea.discount_type ?? "none"));
+  const [discValue, setDiscValue] = useState(ea.discount_value != null && !edit?.offer_id ? String(ea.discount_value) : "");
+  const [discReason, setDiscReason] = useState(!edit?.offer_id ? (ea.discount_reason ?? "") : "");
   // Offers running now (database 1.24.0). undefined = not chosen yet: the running offer is preselected
+  // (an edited order keeps the offer it was made with, or none)
   const [offers, setOffers] = useState<CounterOffer[]>([]);
-  const [offerChoice, setOfferChoice] = useState<string | null | undefined>(undefined);
+  const [offerChoice, setOfferChoice] = useState<string | null | undefined>(edit ? (edit.offer_id ?? null) : undefined);
+  // Entered later: the time the order was actually taken (managers and owners, database 1.27.0)
+  const [backdate, setBackdate] = useState(noBackdate);
+  const canBackdate = !edit && isManager && !!billing.orderEdits;
   // Most a staff member may give (% of the bill), set by the owner on the Staff page. 0 = managers only.
   const [staffDiscLimit, setStaffDiscLimit] = useState(0);
   // Extra charges (delivery, packaging, …) and optional GST (CGST 2.5% + SGST 2.5%)
-  const [charges, setCharges] = useState<{ id: number; type: ChargeType; label: string; amount: string }[]>([]);
+  const [charges, setCharges] = useState<{ id: number; type: ChargeType; label: string; amount: string }[]>(() =>
+    (ea.extra_charges ?? []).map((c, i) => ({ id: -(i + 1), type: c.type as ChargeType, label: c.type === "other" ? (c.label ?? "") : "", amount: String(c.amount) }))
+  );
   const chargeId = useRef(0);
-  const [gst, setGst] = useState(false);
+  const [gst, setGst] = useState(!!ea.gst);
   // From database 1.26.0 GST needs the outlet's GSTIN
   // (not known to be missing: when it couldn't be read, the database still checks it)
   const noGstin = !!billing.gstinRequired && !billing.outletGstin && !billing.gstinUnknown;
@@ -141,10 +189,25 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
       setOverrides(new Map(m.overrides.map((r) => [r.item_id, r])));
       setTax(m.tax);
       setStaffDiscLimit(m.staffDiscLimit);
-      setOffers(m.offers ?? []);
+      // The offer an edited order was made with stays choosable even if it has ended
+      // (the preview then uses its earlier discount; the database works it out again)
+      const running = m.offers ?? [];
+      if (edit?.offer_id && !running.some((o) => o.id === edit.offer_id)) {
+        running.push({
+          id: edit.offer_id,
+          title: ea.offer_title ?? "Offer",
+          discount_type: "flat",
+          discount_value: Number(edit.discount_amount),
+          max_discount: null,
+          min_order_amount: 0,
+          coupon_code: edit.coupon_code,
+        } as CounterOffer);
+      }
+      setOffers(running);
     } catch (err) {
       setLoadError(errorText(err));
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, with the order the window opened with
   }, []);
 
   useLoader(load);
@@ -188,7 +251,14 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
   const discNum = Number(discValue) || 0;
   // By default the offer the website applies by itself (no code), else the first running one
   const defaultOffer = offers.find((o) => !o.coupon_code) ?? offers[0] ?? null;
-  const offer = offerChoice === undefined ? (discType === "none" ? defaultOffer : null) : (offers.find((o) => o.id === offerChoice) ?? null);
+  // An order entered for an earlier time can't take a running offer
+  const offer = backdate.on
+    ? null
+    : offerChoice === undefined
+      ? discType === "none"
+        ? defaultOffer
+        : null
+      : (offers.find((o) => o.id === offerChoice) ?? null);
   const offerShort = offer ? Math.max(0, offer.min_order_amount - subtotal) : 0;
   const offerApplies = !!offer && subtotal > 0 && offerShort === 0;
   const offerDiscount = offerApplies ? counterOfferDiscount(offer, subtotal) : 0;
@@ -235,29 +305,53 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
       if (c.type === "other" && !c.label.trim()) return setError('Describe the "Other" charge (e.g. Corkage).');
       if (!(amt > 0) || amt > MAX_CHARGE_AMOUNT) return setError(`Enter an amount for each extra charge (up to ${formatINR(MAX_CHARGE_AMOUNT)}).`);
     }
-    if (discType !== "none" && !isManager && manualDiscount > Math.round(subtotal * staffDiscLimit) / 100)
+    // Staff may keep the discount a manager already gave on an edited order (the database checks it)
+    const keptDiscount = !!edit && discType === ea.discount_type && discNum === Number(ea.discount_value);
+    if (discType !== "none" && !isManager && !keptDiscount && manualDiscount > Math.round(subtotal * staffDiscLimit) / 100)
       return setError(`You can give at most ${staffDiscLimit}% off. Ask a manager for a bigger discount.`);
+    const when = backdateValue(canBackdate ? backdate : { ...backdate, on: false });
+    if (!when.ok) return setError(when.error);
+
+    const order = {
+      customer: { name: name.trim(), phone: digits },
+      order_type: type,
+      table: type === "dine-in" ? table.trim() : "",
+      delivery_address: type === "delivery" ? address.trim() : "",
+      notes: notes.trim(),
+      discount_type: offerApplies ? "none" : discType,
+      discount_value: offerApplies || discType === "none" ? null : discNum,
+      discount_reason: offerApplies ? "" : discReason.trim(),
+      ...(offerApplies && offer ? { offer_id: offer.id } : {}),
+      extra_charges: charges.map((c) => ({ type: c.type, label: c.type === "other" ? c.label.trim() : undefined, amount: Number(c.amount) })),
+      gst: gstAllowed && gst,
+      lines: lines.map((l) => ({ item_id: l.itemId, variant_id: l.variantId ?? null, quantity: l.quantity })),
+    };
+
+    if (edit) {
+      setSaving(true);
+      try {
+        const res = await apiPost<{ order_ref: string }>("orders/update", { orderId: edit.id, version: edit.version, ...order });
+        onCreated(res.order_ref, true);
+        onClose();
+      } catch (err) {
+        const msg = errorText(err);
+        setError(/update_staff_order_v1|could not find the function/i.test(msg) ? "Editing orders needs a database update (migration 0033). Ask the owner to run it." : msg);
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
 
     setSaving(true);
     try {
       // The outlet is decided by the server; the database prices every line again
       const res = await apiPost<{ order_ref: string; charges?: number }>("orders/create", {
-          idempotency_key: idemKey.current,
-          customer: { name: name.trim(), phone: digits },
-          order_type: type,
-          table: type === "dine-in" ? table.trim() : "",
-          delivery_address: type === "delivery" ? address.trim() : "",
-          notes: notes.trim(),
-          status: confirmed ? "confirmed" : "pending",
-          paid,
-          payment_mode: payMode,
-          discount_type: offerApplies ? "none" : discType,
-          discount_value: offerApplies || discType === "none" ? null : discNum,
-          discount_reason: offerApplies ? "" : discReason.trim(),
-          ...(offerApplies && offer ? { offer_id: offer.id } : {}),
-          extra_charges: charges.map((c) => ({ type: c.type, label: c.type === "other" ? c.label.trim() : undefined, amount: Number(c.amount) })),
-          gst: gstAllowed && gst,
-          lines: lines.map((l) => ({ item_id: l.itemId, variant_id: l.variantId ?? null, quantity: l.quantity })),
+        idempotency_key: idemKey.current,
+        ...order,
+        status: confirmed ? "confirmed" : "pending",
+        paid,
+        payment_mode: payMode,
+        ...(when.iso ? { ordered_at: when.iso } : {}),
       });
       // Before migration 0013 the database ignores charges and GST: say so instead of failing silently
       if ((charges.length > 0 || (gstAllowed && gst)) && res.charges === undefined) {
@@ -283,9 +377,13 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
     <form onSubmit={submit} className="flex max-h-[92dvh] min-h-0 w-full min-w-0 flex-col">
       <header className="border-b border-line px-4 py-3.5 pr-14 sm:px-5">
         <h2 id="new-order-title" className="font-display text-lg font-bold text-ink">
-          New order
+          {edit ? `Edit order ${edit.order_ref}` : "New order"}
         </h2>
-        <p className="text-xs text-ink-muted">For counter, phone and table orders at {branch.name}. It appears in Orders like any website order.</p>
+        <p className="text-xs text-ink-muted">
+          {edit
+            ? "Change dishes, quantities or details. Prices are worked out again from the menu. Once the bill is generated the order can't be edited."
+            : `For counter, phone and table orders at ${branch.name}. It appears in Orders like any website order.`}
+        </p>
       </header>
 
       <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] overflow-y-auto md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] md:overflow-hidden">
@@ -442,6 +540,7 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
               </label>
             </div>
 
+            {!edit && (
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <p className="mb-1.5 text-xs font-semibold text-ink-muted">Start as</p>
@@ -467,8 +566,10 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
               </div>
             </div>
 
+            )}
+
             {/* The payment mode is asked only when the bill is paid now; otherwise when it is marked paid */}
-            {paid && (
+            {!edit && paid && (
             <div>
               <p className="mb-1.5 text-xs font-semibold text-ink-muted">Paid by</p>
               <div className="grid grid-cols-3 gap-1 rounded-xl border border-line bg-surface p-1">
@@ -481,7 +582,15 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
             </div>
             )}
 
-            {offers.length > 0 && (
+            {canBackdate && (
+              <BackdateField
+                value={backdate}
+                onChange={setBackdate}
+                note={offers.length > 0 ? "Running offers can't be applied to an order for an earlier time; give a discount instead." : undefined}
+              />
+            )}
+
+            {offers.length > 0 && !backdate.on && (
               <div>
                 <label htmlFor="counter-offer" className="mb-1.5 block text-xs font-semibold text-ink-muted">
                   Offer
@@ -678,7 +787,7 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-on-brand shadow-card transition hover:bg-brand-hover disabled:opacity-50"
             >
               {saving ? <Spinner className="size-4" /> : <Check className="size-4" aria-hidden />}
-              {paid ? `Create order · ${formatINR(total)} paid` : `Create order · ${formatINR(total)}`}
+              {edit ? `Save changes · ${formatINR(total)}` : paid ? `Create order · ${formatINR(total)} paid` : `Create order · ${formatINR(total)}`}
             </button>
           </div>
         </section>

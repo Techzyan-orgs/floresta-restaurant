@@ -25,6 +25,8 @@ import {
   X,
   ReceiptText,
   CalendarCheck2,
+  History,
+  Pencil,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAdmin } from "@/components/admin/AdminProvider";
@@ -47,6 +49,7 @@ import {
   STATUS_LABEL,
   STATUS_TONE,
   fmtDateTime,
+  isBackdated,
   fmtTime,
   istDateKey,
   num,
@@ -58,7 +61,7 @@ import { apiGet, apiPost } from "@/lib/api";
 import { DietMark } from "@shared/components/ui/DietMark";
 import { downloadCsv, toCsv } from "@/lib/admin/csv";
 import { WhatsAppIcon } from "@shared/components/ui/WhatsAppIcon";
-import { NewOrderModal } from "@/components/admin/NewOrderModal";
+import { NewOrderModal, canEditOrder } from "@/components/admin/NewOrderModal";
 import { CustomOrderModal } from "@/components/admin/CustomOrderModal";
 import { PaymentsModal } from "@/components/admin/PaymentsModal";
 import { CreditNotesModal, GenerateBillModal, Gstr1Modal } from "@/components/admin/GstDocsModals";
@@ -153,6 +156,8 @@ export default function OrdersPage() {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [newOpen, setNewOpen] = useState(false);
+  // "Edit order" (database 1.27.0): the counter order being changed
+  const [editFor, setEditFor] = useState<OrderRow | null>(null);
   const [customOpen, setCustomOpen] = useState(false);
   const [paymentsFor, setPaymentsFor] = useState<OrderRow | null>(null);
   const [billFor, setBillFor] = useState<OrderRow | null>(null);
@@ -493,7 +498,7 @@ export default function OrdersPage() {
         title="Orders"
         description="New orders appear here instantly. Accept them quickly: customers see their order as placed."
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => void load()}
@@ -546,10 +551,15 @@ export default function OrdersPage() {
       />
 
       <NewOrderModal
-        open={newOpen}
-        onClose={() => setNewOpen(false)}
-        onCreated={(ref) => {
-          setCreated(ref);
+        open={newOpen || !!editFor}
+        edit={editFor}
+        onClose={() => {
+          setNewOpen(false);
+          setEditFor(null);
+        }}
+        onCreated={(ref, edited) => {
+          if (edited) setIssued(`Order ${ref} updated. Print the bill again if you had printed it.`);
+          else setCreated(ref);
           void load();
         }}
       />
@@ -1080,6 +1090,21 @@ export default function OrdersPage() {
                               next[0]}
                           </button>
                         )}
+                        {billing.orderEdits && canEditOrder(o) && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              setCreated(null);
+                              setEditFor(o);
+                            }}
+                            title="Edit order"
+                            aria-label={`Edit order ${o.order_ref}`}
+                            className="rounded-lg p-1.5 text-ink-muted transition hover:bg-surface-2 hover:text-ink disabled:opacity-60"
+                          >
+                            <Pencil className="size-4" aria-hidden />
+                          </button>
+                        )}
                         {canGenerateBill(o) && (
                           <button
                             type="button"
@@ -1200,6 +1225,17 @@ export default function OrdersPage() {
                       <Clock className="size-3" aria-hidden />{" "}
                       {fmtTime(o.created_at)} · {timeAgo(o.created_at, now)}
                     </p>
+                    {isBackdated(o) && (
+                      <p className="mt-0.5 flex items-center gap-1 text-xs text-warning-ink" title="Entered later for the time it was taken">
+                        <History className="size-3" aria-hidden /> Taken {fmtDateTime(o.created_at)} · entered {fmtDateTime(o.recorded_at!)}
+                      </p>
+                    )}
+                    {o.attributes?.edited_at && (
+                      <p className="mt-0.5 flex items-center gap-1 text-xs text-ink-subtle" title={fmtDateTime(o.attributes.edited_at)}>
+                        <Pencil className="size-3" aria-hidden /> Edited
+                        {o.attributes.edited_by_name ? ` by ${o.attributes.edited_by_name}` : ""} · {timeAgo(o.attributes.edited_at, now)}
+                      </p>
+                    )}
                     {o.source === "pos" && (
                       <p className="mt-0.5 text-xs text-ink-subtle">
                         Counter order
@@ -1443,6 +1479,19 @@ export default function OrdersPage() {
                         {STATUS_ACTION[s] ?? STATUS_LABEL[s] ?? s}
                       </button>
                     ))}
+                    {billing.orderEdits && canEditOrder(o) && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setCreated(null);
+                          setEditFor(o);
+                        }}
+                        className="flex items-center gap-1.5 rounded-xl border border-line-strong px-3 py-2 text-xs font-bold text-ink transition hover:bg-surface-2 disabled:opacity-60"
+                      >
+                        <Pencil className="size-3.5" aria-hidden /> Edit
+                      </button>
+                    )}
                     {canGenerateBill(o) && (
                       <button
                         type="button"

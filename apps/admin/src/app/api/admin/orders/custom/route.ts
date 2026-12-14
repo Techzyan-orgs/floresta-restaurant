@@ -2,7 +2,7 @@ import { z } from "zod";
 import { adminPost } from "@/lib/server/adminRoute";
 import { cafeId } from "@/lib/server/config";
 import { AdminError, must } from "@/lib/server/errors";
-import { OptionalText } from "@/lib/server/schemas";
+import { Iso, OptionalText } from "@/lib/server/schemas";
 
 const Input = z.strictObject({
   idempotency_key: z.string().regex(/^[A-Za-z0-9_.:-]{8,100}$/),
@@ -30,6 +30,8 @@ const Input = z.strictObject({
   amount_paid: z.number().min(0).max(10_000_000),
   bill_type: z.enum(["restaurant", "room", "other"]).optional(),
   buyer: z.strictObject({ name: z.string().max(200), gstin: z.string().max(20), address: z.string().max(300) }).optional(),
+  /** When the order actually happened, for one entered later (database 1.27.0; managers and owners) */
+  ordered_at: Iso.optional(),
 });
 
 /**
@@ -46,5 +48,6 @@ export const POST = adminPost({ input: Input }, async ({ db, input, branch }) =>
     if (!(v[0] > 1 || (v[0] === 1 && v[1] >= 25)))
       throw new AdminError(409, "Additional details need a database update (migration 0030). Ask the owner to run it, or clear the field.", "DB_UPDATE_NEEDED");
   }
-  return must(await db.schema("api").rpc("create_custom_order_v1", { p_cafe_id: cafeId(), p: { ...input, branch_id: b.id } }), "custom order");
+  const fn = input.ordered_at ? "create_custom_order_v2" : "create_custom_order_v1";
+  return must(await db.schema("api").rpc(fn, { p_cafe_id: cafeId(), p: { ...input, branch_id: b.id } }), "custom order");
 });

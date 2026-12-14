@@ -43,7 +43,7 @@ export interface AdminContextValue {
    * price, not added), tax-invoice numbers only on "Generate bill", and whether the
    * database has part payments and custom orders at all (ready).
    */
-  billing: { gstInclusive: boolean; invoiceOnDemand: boolean; ready: boolean; gstDocs: boolean; customForStaff: boolean; holds: boolean; supplierGstin?: string | null; outletGstin?: string | null; gstinRequired?: boolean; gstinUnknown?: boolean };
+  billing: { gstInclusive: boolean; invoiceOnDemand: boolean; ready: boolean; gstDocs: boolean; customForStaff: boolean; holds: boolean; supplierGstin?: string | null; outletGstin?: string | null; gstinRequired?: boolean; gstinUnknown?: boolean; orderEdits?: boolean };
   /** The server already had this session locked when the portal loaded */
   startedLocked: boolean;
   reloadBranchSettings: () => Promise<void>;
@@ -93,7 +93,7 @@ interface ContextResponse {
   branch: { id: string; name: string };
   branchSettings: BranchSettingsRow;
   workflow: Workflow;
-  billing?: { gstInclusive: boolean; invoiceOnDemand: boolean; ready: boolean; gstDocs?: boolean; customForStaff?: boolean; holds?: boolean; supplierGstin?: string | null; outletGstin?: string | null; gstinRequired?: boolean; gstinUnknown?: boolean };
+  billing?: { gstInclusive: boolean; invoiceOnDemand: boolean; ready: boolean; gstDocs?: boolean; customForStaff?: boolean; holds?: boolean; supplierGstin?: string | null; outletGstin?: string | null; gstinRequired?: boolean; gstinUnknown?: boolean; orderEdits?: boolean };
   locked: boolean;
   events: EventChannel | null;
 }

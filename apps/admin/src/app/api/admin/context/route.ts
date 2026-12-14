@@ -69,6 +69,8 @@ export const GET = adminGet({ allowLocked: true }, async ({ db, member, session,
       gstinRequired: atLeast(1, 26),
       /** The GSTIN couldn't be read just now (outletGstin is then null but NOT "none saved") */
       gstinUnknown: !!gst.error,
+      /** Counter orders can be edited until billed, and orders entered for an earlier time (migration 0033) */
+      orderEdits: atLeast(1, 27),
     },
     locked: session!.lockedAt !== null,
     events: topic,

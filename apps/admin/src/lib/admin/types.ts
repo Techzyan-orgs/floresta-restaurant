@@ -5,6 +5,9 @@ export type MemberRole = "owner" | "manager" | "staff";
 
 export interface OrderItemRow {
   id: string;
+  /** Menu dish and option (counter orders; empty on custom-order lines) */
+  item_id?: string | null;
+  variant_id?: string | null;
   item_name: string;
   variant_label: string | null;
   /** Empty on custom-order lines (migration 0023) */
@@ -45,7 +48,14 @@ export interface OrderRow {
   /** Counter orders: table, discount reason, and who took the order (name kept from migration 0012 on) */
   attributes?: {
     table?: string;
+    discount_type?: "flat" | "percentage";
+    discount_value?: number;
     discount_reason?: string;
+    offer_title?: string;
+    /** Last edit of a counter order (1.27.0) */
+    edited_at?: string;
+    edited_by_name?: string;
+    edit_count?: number;
     created_by?: string;
     created_by_name?: string;
     /** Migration 0013: extra charges and the GST split (only when the bill was made with GST) */
@@ -66,7 +76,11 @@ export interface OrderRow {
     /** Part payments (0023): total received so far (absent = none recorded) */
     amount_paid?: number;
   } | null;
+  /** When the order happened (for a backdated order: the time it was taken, not entered) */
   created_at: string;
+  /** When it was entered (1.27.0; differs from created_at only for backdated orders; empty on older orders) */
+  recorded_at?: string | null;
+  offer_id?: string | null;
   status_updated_at: string;
   order_items?: OrderItemRow[];
   /** Goes up on every change (migration 0027); sent back so a change from an old screen is refused */
@@ -274,6 +288,10 @@ const dateTimeFmt = new Intl.DateTimeFormat("en-IN", {
 
 export const fmtTime = (iso: string) => timeFmt.format(new Date(iso));
 export const fmtDateTime = (iso: string) => dateTimeFmt.format(new Date(iso));
+
+/** Entered later for an earlier time (1.27.0): the order's time and its entry time differ */
+export const isBackdated = (o: { created_at: string; recorded_at?: string | null }) =>
+  !!o.recorded_at && new Date(o.recorded_at).getTime() - new Date(o.created_at).getTime() > 60_000;
 
 export function timeAgo(iso: string, now = Date.now()): string {
   const mins = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60000));
