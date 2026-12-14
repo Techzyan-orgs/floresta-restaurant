@@ -16,7 +16,8 @@ import { mfaEnabled } from "@/lib/server/mfaStatus";
 export const GET = adminGet({ allowLocked: true }, async ({ db, member, session, branch }) => {
   const id = cafeId();
   const b = await branch();
-  const [cafe, settings, bs, mfaOn, topic, billing, contract, gst] = await Promise.all([
+  const readGstin = () => db.from("branch_settings").select("gstin").eq("cafe_id", id).eq("branch_id", b.id).maybeSingle();
+  const [cafe, settings, bs, mfaOn, topic, billing, contract, firstGst] = await Promise.all([
     db.from("cafes").select("id, name, timezone").eq("id", id).maybeSingle(),
     db.from("cafe_settings").select("display_name, order_workflow").eq("cafe_id", id).maybeSingle(),
     db.from("branch_settings").select(BRANCH_SETTINGS_COLUMNS).eq("cafe_id", id).eq("branch_id", b.id).maybeSingle(),
@@ -27,8 +28,11 @@ export const GET = adminGet({ allowLocked: true }, async ({ db, member, session,
     // Contract version (no failed query in the logs when an older database lacks a feature)
     db.schema("api").rpc("contract_info"),
     // The outlet's own GSTIN for bills (owner-only setting); read on its own so nothing else depends on it
-    db.from("branch_settings").select("gstin").eq("cafe_id", id).eq("branch_id", b.id).maybeSingle(),
+    readGstin(),
   ]);
+  // A failed read is retried once, then reported as "unknown": never shown as "no GSTIN saved"
+  const gst = firstGst.error ? await readGstin() : firstGst;
+  if (gst.error) console.error("[context] couldn't read the outlet GSTIN:", gst.error.message);
   const outletGstin = !gst.error && typeof gst.data?.gstin === "string" ? gst.data.gstin.trim().toUpperCase() : "";
   const version = String((contract.data as { version?: string } | null)?.version ?? "0.0.0").split(".").map(Number);
   const atLeast = (maj: number, min: number) => version[0] > maj || (version[0] === maj && version[1] >= min);
@@ -63,6 +67,8 @@ export const GET = adminGet({ allowLocked: true }, async ({ db, member, session,
       outletGstin: isGstin(outletGstin) ? outletGstin : null,
       /** The database charges GST only with the outlet's GSTIN (migration 0031) */
       gstinRequired: atLeast(1, 26),
+      /** The GSTIN couldn't be read just now (outletGstin is then null but NOT "none saved") */
+      gstinUnknown: !!gst.error,
     },
     locked: session!.lockedAt !== null,
     events: topic,

@@ -61,7 +61,8 @@ export function CustomOrderModal({ open, onClose, onCreated }: { open: boolean; 
 function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: (ref: string) => void }) {
   const { billing } = useAdmin();
   // From database 1.26.0 GST needs the outlet's GSTIN
-  const noGstin = !!billing.gstinRequired && !billing.outletGstin;
+  // (not known to be missing: when it couldn't be read, the database still checks it)
+  const noGstin = !!billing.gstinRequired && !billing.outletGstin && !billing.gstinUnknown;
   const nextId = useRef(3);
   const idemKey = useRef(newKey());
   const [category, setCategory] = useState("Guest House");

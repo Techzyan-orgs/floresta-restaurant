@@ -156,7 +156,10 @@ export default function PaymentsSettingsPage() {
       <div className="space-y-4">
         {!isOwner && <Notice tone="info">Only the owner can change these settings.</Notice>}
         {message && <Notice tone={message.tone}>{message.text}</Notice>}
-        {billing.gstinRequired && !billing.outletGstin && (
+        {billing.gstinUnknown && (
+          <Notice tone="error">The saved GSTIN couldn&apos;t be loaded just now. Reload the page to see it; until then it can&apos;t be changed here.</Notice>
+        )}
+        {billing.gstinRequired && !billing.outletGstin && !billing.gstinUnknown && (
           <Notice tone="error">No GSTIN is saved for this outlet, so no GST is charged on new orders or bills. {isOwner ? "Add it below." : "Ask the owner to add it."}</Notice>
         )}
 
@@ -172,7 +175,7 @@ export default function PaymentsSettingsPage() {
                 id="gstin"
                 value={gstin}
                 onChange={(e) => setGstin(e.target.value.toUpperCase())}
-                disabled={!isOwner || gstinSaving}
+                disabled={!isOwner || gstinSaving || !!billing.gstinUnknown}
                 maxLength={20}
                 placeholder="19ABCDE1234F1Z5"
                 autoComplete="off"
@@ -184,7 +187,7 @@ export default function PaymentsSettingsPage() {
               <button
                 type="button"
                 onClick={() => void saveGstin()}
-                disabled={gstinSaving || gstinValue === savedGstin}
+                disabled={gstinSaving || !!billing.gstinUnknown || gstinValue === savedGstin}
                 className="mt-3 flex items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-on-brand shadow-card hover:bg-brand-hover disabled:opacity-60"
               >
                 {gstinSaving ? <Spinner /> : <Save className="size-4" aria-hidden />} Save GSTIN

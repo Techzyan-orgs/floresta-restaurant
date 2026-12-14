@@ -117,7 +117,9 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
   const chargeId = useRef(0);
   const [gst, setGst] = useState(false);
   // From database 1.26.0 GST needs the outlet's GSTIN
-  const gstAllowed = !(billing.gstinRequired && !billing.outletGstin);
+  // (not known to be missing: when it couldn't be read, the database still checks it)
+  const noGstin = !!billing.gstinRequired && !billing.outletGstin && !billing.gstinUnknown;
+  const gstAllowed = !noGstin;
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -595,7 +597,7 @@ function NewOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: 
             </div>
 
             {/* GST: with tax-inclusive prices the bill gets its GST lines on "Generate bill" (or here), the total never changes */}
-            {billing.gstinRequired && !billing.outletGstin ? (
+            {noGstin ? (
               <p className="rounded-xl border border-line bg-surface p-2.5 text-xs text-ink-subtle">
                 <span className="block font-semibold text-ink">No GST on this bill</span>
                 GST can be charged once the owner adds the outlet&apos;s GSTIN in Payments &amp; GST.
