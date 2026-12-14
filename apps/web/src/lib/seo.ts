@@ -97,7 +97,7 @@ export function restaurantJsonLd(menu: Menu, openingHours: Record<DayKey, Openin
       { "@type": "LocationFeatureSpecification", name: "Party & event hosting", value: true },
       { "@type": "LocationFeatureSpecification", name: "Home delivery & takeaway", value: true },
     ],
-    sameAs: [site.contact.instagramUrl],
+    sameAs: [site.contact.instagramUrl, site.contact.facebookUrl],
     ...(site.rating
       ? { aggregateRating: { "@type": "AggregateRating", ratingValue: site.rating.value, reviewCount: site.rating.count } }
       : {}),

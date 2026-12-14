@@ -56,8 +56,7 @@ export const site = {
     email: "hello@floresta.example.com",
     instagramUrl: "https://instagram.com/",
     instagramHandle: "@floresta.cafe",
-    // PLACEHOLDER: the cafe's Facebook page
-    facebookUrl: "https://facebook.com/",
+    facebookUrl: "https://www.facebook.com/share/1HmcF9hdix",
     facebookName: "Floresta Kolkata",
   },
 
