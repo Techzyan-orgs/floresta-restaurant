@@ -1,6 +1,6 @@
 "use client";
 
-import { Calendar, Menu as MenuIcon, Phone, ShoppingBag, X } from "lucide-react";
+import { ArrowUpRight, Calendar, Menu as MenuIcon, Phone, ShoppingBag, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { site } from "@shared/config/site";
@@ -84,8 +84,8 @@ export function Navbar() {
               <Logo />
             </Link>
 
-            {/* Desktop live status */}
-            <div className="hidden md:block">
+            {/* Desktop live status (not at lg, where the links need the room; the hero shows it too) */}
+            <div className="hidden md:block lg:hidden xl:block">
               <StatusPill />
             </div>
 
@@ -100,6 +100,15 @@ export function Navbar() {
                   {link.label}
                 </Link>
               ))}
+              <a
+                href={site.guestHouse.url}
+                target="_blank"
+                rel="noopener"
+                className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-sm font-medium text-ink-muted transition hover:bg-surface-2 hover:text-brand-text xl:px-3"
+              >
+                Guest House <ArrowUpRight className="size-3.5" aria-hidden />
+                <span className="sr-only">(opens in a new tab)</span>
+              </a>
             </nav>
 
             {/* Right cluster: social, cart, Book Table, theme, mobile menu */}
@@ -180,6 +189,16 @@ export function Navbar() {
                   {link.label}
                 </Link>
               ))}
+              <a
+                href={site.guestHouse.url}
+                target="_blank"
+                rel="noopener"
+                onClick={() => setMobileOpen(false)}
+                className="flex items-center gap-1 rounded-lg px-3 py-2.5 text-sm font-medium text-ink transition hover:bg-surface-2 hover:text-brand-text"
+              >
+                Visit our Guest House <ArrowUpRight className="size-4" aria-hidden />
+                <span className="sr-only">(opens in a new tab)</span>
+              </a>
             </nav>
             <div className="flex items-center gap-2 border-t border-line pt-3">
               <span className="text-xs font-semibold text-ink-muted">Follow us</span>

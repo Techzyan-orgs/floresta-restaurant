@@ -8,6 +8,7 @@ import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
 import { WhatsAppOptInPrompt } from "@/components/marketing/WhatsAppOptInPrompt";
 import { AmbianceGallery } from "@/components/sections/AmbianceGallery";
+import { GuestHouseSection } from "@/components/sections/GuestHouseSection";
 import { Hero } from "@/components/sections/Hero";
 import { LocationContact } from "@/components/sections/LocationContact";
 import { MenuSection } from "@/components/sections/MenuSection";
@@ -110,6 +111,7 @@ async function Storefront() {
               <MenuSection menu={menu} />
               <DeliveryApps />
               <OccasionsSection />
+              <GuestHouseSection />
               <AmbianceGallery />
               <ReviewsSection />
               <LocationContact />

@@ -100,6 +100,16 @@ export const site = {
     { id: "swiggy", name: "Swiggy", url: null as string | null, logo: null as string | null },
     { id: "zomato", name: "Zomato", url: null as string | null, logo: null as string | null },
   ],
+  /** Floresta's guest house in the same building: its own website ("Visit our Guest House" section and nav link) */
+  guestHouse: {
+    name: "Floresta Guest House",
+    url: "https://florestaguesthouse.com",
+    photos: [
+      { src: "/images/guest-house/room-art-suite.webp", alt: "A Floresta guest room with a king bed, framed art and a sofa under soft cove lighting" },
+      { src: "/images/guest-house/room-lavender-suite.webp", alt: "Large guest room with a sofa, TV unit and a tree mural" },
+      { src: "/images/guest-house/reception.webp", alt: "Guest house reception with an aquarium and the front desk" },
+    ],
+  },
 
   /**
    * Legal details shown in the footer and on /privacy, /terms, /refund-policy.
