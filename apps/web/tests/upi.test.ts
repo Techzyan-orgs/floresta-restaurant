@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { upiPayLink } from "@/lib/upi";
-import { UpiQr } from "@/components/cart/UpiQr";
+import { upiPayLink } from "@shared/lib/upi";
+import { UpiQr } from "@shared/components/ui/UpiQr";
 
 describe("UPI payment link and QR", () => {
   const link = upiPayLink({ vpa: "floresta@okaxis", payee: "Floresta", amount: 451.5, note: "Order FL-13" });

@@ -27,6 +27,7 @@ import {
   CalendarCheck2,
   History,
   Pencil,
+  QrCode,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAdmin } from "@/components/admin/AdminProvider";
@@ -64,6 +65,7 @@ import { WhatsAppIcon } from "@shared/components/ui/WhatsAppIcon";
 import { NewOrderModal, canEditOrder } from "@/components/admin/NewOrderModal";
 import { CustomOrderModal } from "@/components/admin/CustomOrderModal";
 import { PaymentsModal } from "@/components/admin/PaymentsModal";
+import { PaymentQrModal, canShowPaymentQr } from "@/components/admin/PaymentQrModal";
 import { CreditNotesModal, GenerateBillModal, Gstr1Modal } from "@/components/admin/GstDocsModals";
 import { OrderHoldNotice, useOrderHold } from "@/components/admin/OrderHold";
 import type { OrderHold } from "@/app/api/admin/orders/holds/route";
@@ -158,6 +160,8 @@ export default function OrdersPage() {
   const [newOpen, setNewOpen] = useState(false);
   // "Edit order" (database 1.27.0): the counter order being changed
   const [editFor, setEditFor] = useState<OrderRow | null>(null);
+  // "Payment QR": UPI QR for what is still due on the order
+  const [qrFor, setQrFor] = useState<OrderRow | null>(null);
   const [customOpen, setCustomOpen] = useState(false);
   const [paymentsFor, setPaymentsFor] = useState<OrderRow | null>(null);
   const [billFor, setBillFor] = useState<OrderRow | null>(null);
@@ -563,6 +567,8 @@ export default function OrdersPage() {
           void load();
         }}
       />
+
+      <PaymentQrModal order={qrFor} onClose={() => setQrFor(null)} onMarkPaid={(o) => void setPayment(o, "paid")} />
 
       <CustomOrderModal
         open={customOpen}
@@ -1054,6 +1060,15 @@ export default function OrdersPage() {
                             {paymentProgress(o).partial ? "Mark rest paid" : "Mark paid"}
                           </button>
                         )}
+                      {canShowPaymentQr(o) && (
+                        <button
+                          type="button"
+                          onClick={() => setQrFor(o)}
+                          className="mt-1 flex items-center gap-1 font-semibold text-brand-text hover:underline"
+                        >
+                          <QrCode className="size-3" aria-hidden /> Payment QR
+                        </button>
+                      )}
                       {billing.ready && (
                         <button
                           type="button"
@@ -1436,6 +1451,15 @@ export default function OrdersPage() {
                     <span className="flex items-center gap-1 rounded-lg bg-surface-2 px-2 py-1 font-semibold text-ink-muted">
                       <Store className="size-3" aria-hidden /> Counter
                     </span>
+                  )}
+                  {canShowPaymentQr(o) && (
+                    <button
+                      type="button"
+                      onClick={() => setQrFor(o)}
+                      className="flex items-center gap-1 rounded-lg border border-line px-2 py-1 font-semibold text-ink hover:bg-surface-2"
+                    >
+                      <QrCode className="size-3" aria-hidden /> Payment QR
+                    </button>
                   )}
                   {o.payment_status === "unpaid" &&
                     o.status !== "cancelled" && (

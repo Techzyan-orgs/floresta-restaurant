@@ -73,7 +73,7 @@ export function restaurantJsonLd(menu: Menu, openingHours: Record<DayKey, Openin
     telephone: [site.contact.phoneE164, site.contact.phone2E164],
     email: site.contact.email,
     image: images,
-    logo: new URL("/icon.svg", site.url).toString(),
+    logo: new URL("/logo.png", site.url).toString(),
     priceRange: prices.length ? `₹${Math.min(...prices)} - ₹${Math.max(...prices)}` : "₹₹",
     currenciesAccepted: "INR",
     paymentAccepted: "Cash, UPI", // PLACEHOLDER: confirm payment methods
