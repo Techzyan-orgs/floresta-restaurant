@@ -27,7 +27,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(site.url),
   title: {
     default: SEO_TITLE,
-    template: `%s | ${site.name}, Forest Themed Cafe in ${site.contact.locality}`,
+    template: `%s | ${site.name}, Restaurant in ${site.contact.neighbourhood}, ${site.contact.locality}`,
   },
   description: SEO_DESCRIPTION,
   keywords: SEO_KEYWORDS,
@@ -46,7 +46,7 @@ export const metadata: Metadata = {
     siteName: site.name,
     title: SEO_TITLE,
     description: SEO_DESCRIPTION,
-    images: [{ url: OG_IMAGE, width: 1280, height: 853, alt: `${site.name}, forest and jungle themed cafe in ${site.contact.locality}` }],
+    images: [{ url: OG_IMAGE, width: 1280, height: 853, alt: `${site.name}, forest-themed restaurant and cafe in ${site.contact.neighbourhood}, ${site.contact.locality}` }],
   },
   twitter: {
     card: "summary_large_image",
@@ -56,7 +56,9 @@ export const metadata: Metadata = {
   },
   other: {
     "geo.region": "IN-WB",
-    "geo.placename": site.contact.locality,
+    "geo.placename": `${site.contact.neighbourhood}, ${site.contact.locality}`,
+    "geo.position": `${site.contact.geo.latitude};${site.contact.geo.longitude}`,
+    ICBM: `${site.contact.geo.latitude}, ${site.contact.geo.longitude}`,
   },
 };
 

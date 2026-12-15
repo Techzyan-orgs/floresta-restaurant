@@ -43,7 +43,7 @@ export function LocationContact() {
           <span className="mb-2 inline-block rounded-full border border-brand/30 bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-soft-ink">
             Visit &amp; contact us
           </span>
-          <h2 className="font-display text-3xl font-bold text-ink sm:text-4xl">Visit the best forest-themed cafe in {site.contact.locality}</h2>
+          <h2 className="font-display text-3xl font-bold text-ink sm:text-4xl">Visit the best forest-themed restaurant in {site.contact.neighbourhood}, {site.contact.locality}</h2>
           <p className="mt-2 text-sm text-ink-muted">
             In {contact.landmark}, {contact.locality}. Come for the jungle ambience and delicious food, order a takeaway, or call ahead to book a table.
           </p>

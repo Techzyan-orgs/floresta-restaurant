@@ -67,7 +67,7 @@ export function Hero({ spotlight, dishCount, hours }: { spotlight: MenuItem | nu
             <div className="inline-flex flex-wrap items-center justify-center gap-2 lg:justify-start">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-brand/30 bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-soft-ink shadow-card">
                 <Leaf className="size-3.5" aria-hidden />
-                {site.contact.locality}&apos;s forest-themed cafe &amp; restaurant
+                Forest-themed restaurant &amp; cafe in {site.contact.neighbourhood}
               </span>
               <StatusPill />
             </div>

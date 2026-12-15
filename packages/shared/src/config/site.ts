@@ -43,6 +43,10 @@ export const site = {
     neighbourhood: "Baguiati",
     postalCode: "700059",
     landmark: "Deshbandhu Nagar, Baguiati",
+    /** Nearby areas people search from ("restaurant near Kestopur"), named in the structured data */
+    nearbyAreas: ["Baguiati", "Deshbandhu Nagar", "VIP Road", "Kestopur", "Teghoria", "Jyangra", "Raghunathpur", "Lake Town", "Dum Dum Park", "Salt Lake", "New Town", "Rajarhat"],
+    /** Map position of the restaurant (from its Google Maps listing) */
+    geo: { latitude: 22.612239, longitude: 88.421672 },
     mapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent("Floresta, EB-6, Deshbandhu Nagar, Baguiati, Kolkata, West Bengal 700059")}`,
     /** Google Maps embed URL for the location map; `null` shows the illustrated map */
     mapEmbedUrl: `https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3683.1134341709544!2d88.421672075079!3d22.612238879463558!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3a02758a0c05150f%3A0xd1ef38fdce28bd31!2sThe%20Floresta%20Restaurant!5e0!3m2!1sen!2sin!4v1796401294964!5m2!1sen!2sin` as string | null,
@@ -54,8 +58,8 @@ export const site = {
     // ASSUMPTION: WhatsApp orders and bookings go to the main number
     whatsappE164: "919674468392",
     email: "hello@floresta.example.com",
-    instagramUrl: "https://instagram.com/",
-    instagramHandle: "@floresta.cafe",
+    instagramUrl: "https://www.instagram.com/floresta_restro",
+    instagramHandle: "@floresta_restro",
     facebookUrl: "https://www.facebook.com/share/1HmcF9hdix",
     facebookName: "Floresta Kolkata",
   },

@@ -7,15 +7,28 @@ import type { Menu } from "@/data/menu/types";
  * schema.org markup. No hidden text: search engines penalise hidden keywords.
  */
 
-export const SEO_TITLE = `${site.name} | Forest & Jungle Themed Cafe and Restaurant in ${site.contact.locality}`;
+const AREA = `${site.contact.neighbourhood}, ${site.contact.locality}`;
+
+export const SEO_TITLE = `${site.name} | Restaurant in ${AREA} · Forest-Themed Cafe`;
 
 export const SEO_DESCRIPTION =
-  `${site.name} is ${site.contact.locality}'s forest-themed cafe and restaurant with a magical jungle ambience: ` +
+  `${site.name} is a forest-themed restaurant and cafe in ${AREA} (EB-6, Deshbandhu Nagar, near VIP Road) with a magical jungle ambience: ` +
   "lush trees, hanging vines and firefly lights. Tandoori kebabs, biryani, Indo-Chinese wok favourites, mocktails, coffee and ice cream. " +
-  "Book a table, order online or plan a birthday, date or party in Kolkata's jungle-vibe cafe.";
+  "Dine in, takeaway or home delivery. Book a table or plan a birthday, date or party in Baguiati.";
 
 /** Phrases people actually type when looking for a place like Floresta (also used in the keywords meta). */
 export const SEO_KEYWORDS = [
+  "restaurant in Baguiati",
+  "restaurants in Baguiati",
+  "best restaurant in Baguiati",
+  "cafe in Baguiati",
+  "family restaurant Baguiati",
+  "restaurant near VIP Road Kolkata",
+  "restaurant in Deshbandhu Nagar",
+  "restaurant near Kestopur",
+  "restaurant near Teghoria",
+  "food delivery Baguiati",
+  "birthday party venue Baguiati",
   "forest themed cafe in Kolkata",
   "jungle themed cafe Kolkata",
   "jungle themed restaurant in Kolkata",
@@ -66,7 +79,7 @@ export function restaurantJsonLd(menu: Menu, openingHours: Record<DayKey, Openin
     "@type": ["Restaurant", "CafeOrCoffeeShop"],
     "@id": `${site.url}/#restaurant`,
     name: site.name,
-    alternateName: `${site.name} Forest Cafe Kolkata`,
+    alternateName: [`The ${site.name} Restaurant`, `${site.name} Restaurant Baguiati`, `${site.name} Forest Cafe Kolkata`],
     slogan: site.motto,
     description: SEO_DESCRIPTION,
     url: site.url,
@@ -82,13 +95,18 @@ export function restaurantJsonLd(menu: Menu, openingHours: Record<DayKey, Openin
     address: {
       "@type": "PostalAddress",
       streetAddress: site.contact.addressLines[0],
-      addressLocality: site.contact.locality,
+      addressLocality: AREA,
       postalCode: site.contact.postalCode,
       addressRegion: "West Bengal",
       addressCountry: "IN",
     },
-    areaServed: { "@type": "City", name: site.contact.locality },
-    hasMap: site.contact.mapsUrl,
+    geo: { "@type": "GeoCoordinates", latitude: site.contact.geo.latitude, longitude: site.contact.geo.longitude },
+    containedInPlace: { "@type": "Place", name: AREA },
+    areaServed: [
+      ...site.contact.nearbyAreas.map((name) => ({ "@type": "Place", name: `${name}, ${site.contact.locality}` })),
+      { "@type": "City", name: site.contact.locality },
+    ],
+    hasMap: `https://www.google.com/maps/place/?q=place_id:${site.googlePlaceId}`,
     openingHoursSpecification: hours,
     acceptsReservations: true,
     hasMenu: `${site.url}/#menu`,
