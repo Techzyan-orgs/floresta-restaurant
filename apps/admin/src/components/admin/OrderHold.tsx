@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAdmin } from "@/components/admin/AdminProvider";
-import { Notice } from "@/components/admin/ui";
+import { Notice, errorText } from "@/components/admin/ui";
+import { useT } from "@/lib/i18n/I18nProvider";
+import { activeTranslator } from "@/lib/i18n/translate";
 import { ApiError, apiPost } from "@/lib/api";
 import type { OrderRow } from "@/lib/admin/types";
 
@@ -52,7 +54,7 @@ export function useOrderHold(order: OrderRow | null, purpose: HoldPurpose, onCha
         setState({ kind: "held" });
       } catch (err) {
         const code = err instanceof ApiError ? err.code : "";
-        const message = err instanceof Error ? err.message : "This order can't be opened right now.";
+        const message = err instanceof Error ? errorText(err) : activeTranslator()("hold.cantOpen");
         if (code === "ORDER_IN_USE") setState({ kind: "blocked", message });
         else if (code === "ORDER_CHANGED") {
           setState({ kind: "changed", message });
@@ -92,19 +94,20 @@ export function useOrderHold(order: OrderRow | null, purpose: HoldPurpose, onCha
 /** What a held window shows when it can't be used (nothing when all is well) */
 export function OrderHoldNotice({ hold }: { hold: ReturnType<typeof useOrderHold> }) {
   const { isManager } = useAdmin();
+  const t = useT();
   const s = hold.state;
-  if (s.kind === "pending") return <p className="text-xs text-ink-subtle">Opening the order…</p>;
+  if (s.kind === "pending") return <p className="text-xs text-ink-subtle">{t("hold.opening")}</p>;
   if (s.kind === "blocked")
     return (
       <Notice tone="info">
         {s.message}
         {isManager && (
           <button type="button" onClick={() => void hold.takeOver()} className="ml-2 font-bold underline">
-            Take over
+            {t("hold.takeOver")}
           </button>
         )}
       </Notice>
     );
-  if (s.kind === "changed" || s.kind === "error") return <Notice tone="error">{s.message} Close this window and open it again.</Notice>;
+  if (s.kind === "changed" || s.kind === "error") return <Notice tone="error">{s.message} {t("hold.reopen")}</Notice>;
   return null;
 }

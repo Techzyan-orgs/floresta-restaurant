@@ -6,12 +6,14 @@ import { useAdmin } from "@/components/admin/AdminProvider";
 import { Card, CardTitle, Field, ManagerOnly, Notice, PageHeader, Spinner, Toggle, errorText, inputClass } from "@/components/admin/ui";
 import { computeStatus } from "@shared/components/store/StoreSettings";
 import type { BranchSettingsRow } from "@shared/lib/branchSettings";
-import { DAY_LABEL, DAY_ORDER } from "@shared/lib/hours";
+import { DAY_ORDER } from "@shared/lib/hours";
 import { cn } from "@shared/lib/format";
 import { site, type DayKey } from "@shared/config/site";
 import { closurePhase, closureRange, dateKey, reopensLabel, type ClosureNotice } from "@shared/lib/closure";
 import { apiPost } from "@/lib/api";
-import { REFRESH_FAILED, revalidateStorefront } from "@/lib/storefront";
+import { revalidateStorefront } from "@/lib/storefront";
+import { useT } from "@/lib/i18n/I18nProvider";
+import * as L from "@/lib/i18n/labels";
 
 type DayForm = { closed: boolean; open: string; close: string };
 
@@ -60,6 +62,8 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** Spicy Garden /admin/timing: weekly hours, manual open/close, closure notice, services. */
 export default function TimingPage() {
   const { branchSettings, storeSettings, reloadBranchSettings, isManager } = useAdmin();
+  const t = useT();
+  const dayName = (d: DayKey) => L.dayLabel(t, d);
   const [form, setForm] = useState<Form>(() => toForm(branchSettings));
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
@@ -86,18 +90,18 @@ export default function TimingPage() {
   async function save() {
     setMessage(null);
     for (const d of DAY_ORDER) {
-      const t = form.days[d];
-      if (!t.closed && (!TIME.test(t.open) || !TIME.test(t.close))) return setMessage({ tone: "error", text: `Check the hours for ${DAY_LABEL[d]}.` });
-      if (!t.closed && t.open === t.close) return setMessage({ tone: "error", text: `${DAY_LABEL[d]}: opening and closing time can't be the same.` });
+      const h = form.days[d];
+      if (!h.closed && (!TIME.test(h.open) || !TIME.test(h.close))) return setMessage({ tone: "error", text: t("tm.errHours", { day: dayName(d) }) });
+      if (!h.closed && h.open === h.close) return setMessage({ tone: "error", text: t("tm.errSame", { day: dayName(d) }) });
     }
     const min = Number(form.minOrder || 0);
-    if (!Number.isFinite(min) || min < 0 || min > 100000) return setMessage({ tone: "error", text: "Minimum order must be a positive amount." });
-    if (!form.delivery && !form.takeaway && !form.dineIn) return setMessage({ tone: "error", text: "Keep at least one order type switched on." });
+    if (!Number.isFinite(min) || min < 0 || min > 100000) return setMessage({ tone: "error", text: t("tm.errMin") });
+    if (!form.delivery && !form.takeaway && !form.dineIn) return setMessage({ tone: "error", text: t("tm.errOneType") });
     if (form.closureActive) {
-      if (!form.closureStart || !form.closureEnd) return setMessage({ tone: "error", text: "Choose the first and last day of the closure." });
-      if (form.closureEnd < form.closureStart) return setMessage({ tone: "error", text: "The closure's last day can't be before its first day." });
-      if (form.closureEnd < today) return setMessage({ tone: "error", text: "That closure has already ended. Pick new dates or switch the notice off." });
-      if (!form.closureMessage.trim()) return setMessage({ tone: "error", text: "Write a short message for the closure notice." });
+      if (!form.closureStart || !form.closureEnd) return setMessage({ tone: "error", text: t("tm.errClosureDates") });
+      if (form.closureEnd < form.closureStart) return setMessage({ tone: "error", text: t("tm.errClosureOrder") });
+      if (form.closureEnd < today) return setMessage({ tone: "error", text: t("tm.errClosureEnded") });
+      if (!form.closureMessage.trim()) return setMessage({ tone: "error", text: t("tm.errClosureMsg") });
     }
 
     setSaving(true);
@@ -126,7 +130,7 @@ export default function TimingPage() {
     }
     setSaving(false);
     const [, refreshed] = await Promise.all([reloadBranchSettings(), revalidateStorefront(["storefront"])]);
-    setMessage(refreshed ? { tone: "success", text: "Saved. The website shows the new timings and status right away." } : { tone: "error", text: REFRESH_FAILED });
+    setMessage(refreshed ? { tone: "success", text: t("tm.saved") } : { tone: "error", text: t("save.refreshFailed") });
   }
 
   const disabled = !isManager || saving;
@@ -134,11 +138,11 @@ export default function TimingPage() {
   return (
     <div>
       <PageHeader
-        title="Timings & Status"
-        description="Opening hours, open/closed override, closure notice and what customers can order."
+        title={t("nav.timing")}
+        description={t("tm.description")}
         actions={
           <button type="button" onClick={() => void save()} disabled={disabled} className="flex items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-on-brand shadow-card hover:bg-brand-hover disabled:opacity-60">
-            {saving ? <Spinner /> : <Save className="size-4" aria-hidden />} Save changes
+            {saving ? <Spinner /> : <Save className="size-4" aria-hidden />} {t("save.saveChanges")}
           </button>
         }
       />
@@ -150,17 +154,17 @@ export default function TimingPage() {
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {/* Live status / manual override */}
           <Card>
-            <CardTitle icon={<Power className="size-4 text-brand-text" aria-hidden />}>Open / closed</CardTitle>
+            <CardTitle icon={<Power className="size-4 text-brand-text" aria-hidden />}>{t("tm.openClosed")}</CardTitle>
             <p className={cn("mb-3 rounded-xl px-3 py-2 text-sm font-semibold", status.state === "closed" ? "bg-danger-soft text-danger-ink" : "bg-success-soft text-success-ink")}>
-              Right now: {status.label}
-              {status.detail ? ` · ${status.detail}` : ""}
+              {t("tm.rightNow", { status: L.storeStatusText(t, status).label })}
+              {status.detail ? ` · ${L.storeStatusText(t, status).detail}` : ""}
             </p>
-            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Status mode">
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={t("tm.statusMode")}>
               {(
                 [
-                  ["auto", "Follow timings"],
-                  ["open", "Force open"],
-                  ["closed", "Force closed"],
+                  ["auto", "tm.auto"],
+                  ["open", "tm.forceOpen"],
+                  ["closed", "tm.forceClosed"],
                 ] as const
               ).map(([value, label]) => (
                 <button
@@ -181,25 +185,25 @@ export default function TimingPage() {
                       : "border-line text-ink-muted hover:bg-surface-2"
                   )}
                 >
-                  {label}
+                  {t(label)}
                 </button>
               ))}
             </div>
             {form.manual !== "auto" && (
-              <Field label="Short note shown next to the status (optional)" htmlFor="manual-note" className="mt-3">
-                <input id="manual-note" value={form.manualNote} onChange={(e) => set("manualNote", e.target.value)} maxLength={120} disabled={disabled} placeholder="e.g. back at 6 pm" className={inputClass} />
+              <Field label={t("tm.manualNote")} htmlFor="manual-note" className="mt-3">
+                <input id="manual-note" value={form.manualNote} onChange={(e) => set("manualNote", e.target.value)} maxLength={120} disabled={disabled} placeholder={t("tm.manualNotePlaceholder")} className={inputClass} />
               </Field>
             )}
-            <p className="mt-3 text-xs text-ink-subtle">When the store is closed, the website still shows the menu but online orders are refused.</p>
+            <p className="mt-3 text-xs text-ink-subtle">{t("tm.closedHint")}</p>
           </Card>
 
           {/* Closure notice */}
           <Card>
-            <CardTitle icon={<AlertTriangle className="size-4 text-warning-ink" aria-hidden />} action={<Toggle checked={form.closureActive} onChange={(v) => set("closureActive", v)} label="Show closure notice" disabled={disabled} />}>
-              Closure notice
+            <CardTitle icon={<AlertTriangle className="size-4 text-warning-ink" aria-hidden />} action={<Toggle checked={form.closureActive} onChange={(v) => set("closureActive", v)} label={t("tm.showClosure")} disabled={disabled} />}>
+              {t("tm.closure")}
             </CardTitle>
             <p className="mb-3 text-xs text-ink-muted">
-              For holidays or maintenance. The website shows a banner from now on, and online orders are closed only on the dates below. After the last day the notice disappears by itself.
+              {t("tm.closureHint")}
             </p>
             {form.closureActive && draftRange && (
               <p
@@ -209,28 +213,28 @@ export default function TimingPage() {
                 )}
               >
                 {draftPhase === "closed"
-                  ? `Closed now (${draftRange}): online orders are paused. Reopening ${reopensLabel(draft) ?? "after that"}.`
+                  ? t("tm.closedNow", { range: draftRange, when: reopensLabel(draft) ?? t("tm.afterThat") })
                   : draftPhase === "upcoming"
-                    ? `Banner shows now. Orders close ${draftRange} and reopen ${reopensLabel(draft) ?? "after that"}.`
-                    : "These dates have passed: the notice is hidden and ordering is normal."}
+                    ? t("tm.upcoming", { range: draftRange, when: reopensLabel(draft) ?? t("tm.afterThat") })
+                    : t("tm.passed")}
               </p>
             )}
             <div className={cn("space-y-3", !form.closureActive && "opacity-60")}>
               <div className="grid grid-cols-2 gap-3">
-                <Field label="Closed from (first day)" htmlFor="cl-start">
+                <Field label={t("tm.closedFrom")} htmlFor="cl-start">
                   <input id="cl-start" type="date" value={form.closureStart} min={today} onChange={(e) => set("closureStart", e.target.value)} disabled={disabled} className={inputClass} />
                 </Field>
-                <Field label="Closed until (last day)" htmlFor="cl-end">
+                <Field label={t("tm.closedUntil")} htmlFor="cl-end">
                   <input id="cl-end" type="date" value={form.closureEnd} min={form.closureStart || today} onChange={(e) => set("closureEnd", e.target.value)} disabled={disabled} className={inputClass} />
                 </Field>
               </div>
-              <Field label="Title" htmlFor="cl-title">
-                <input id="cl-title" value={form.closureTitle} onChange={(e) => set("closureTitle", e.target.value)} maxLength={80} disabled={disabled} placeholder="Closed for Durga Puja" className={inputClass} />
+              <Field label={t("tm.title")} htmlFor="cl-title">
+                <input id="cl-title" value={form.closureTitle} onChange={(e) => set("closureTitle", e.target.value)} maxLength={80} disabled={disabled} placeholder={t("tm.titlePlaceholder")} className={inputClass} />
               </Field>
-              <Field label="Message" htmlFor="cl-msg">
-                <textarea id="cl-msg" value={form.closureMessage} onChange={(e) => set("closureMessage", e.target.value)} maxLength={300} rows={2} disabled={disabled} placeholder="We're taking a short break and will be back soon." className={inputClass} />
+              <Field label={t("tm.message")} htmlFor="cl-msg">
+                <textarea id="cl-msg" value={form.closureMessage} onChange={(e) => set("closureMessage", e.target.value)} maxLength={300} rows={2} disabled={disabled} placeholder={t("tm.messagePlaceholder")} className={inputClass} />
               </Field>
-              <Field label="Reopening note (optional)" hint={autoReopen ? `Leave empty to show “reopens ${autoReopen}”.` : "Shown as “reopens …”."} htmlFor="cl-reopen">
+              <Field label={t("tm.reopenNote")} hint={autoReopen ? t("tm.reopenAuto", { when: autoReopen }) : t("tm.reopenShown")} htmlFor="cl-reopen">
                 <input id="cl-reopen" value={form.closureReopen} onChange={(e) => set("closureReopen", e.target.value)} maxLength={60} disabled={disabled} placeholder={autoReopen ?? "on Monday at 12 pm"} className={inputClass} />
               </Field>
             </div>
@@ -239,27 +243,27 @@ export default function TimingPage() {
 
         {/* Weekly hours */}
         <Card>
-          <CardTitle icon={<CalendarClock className="size-4 text-brand-text" aria-hidden />}>Weekly opening hours</CardTitle>
-          <p className="mb-3 text-xs text-ink-muted">Times are in India time. A closing time earlier than the opening time means the cafe closes after midnight.</p>
+          <CardTitle icon={<CalendarClock className="size-4 text-brand-text" aria-hidden />}>{t("tm.weekly")}</CardTitle>
+          <p className="mb-3 text-xs text-ink-muted">{t("tm.weeklyHint")}</p>
           <div className="divide-y divide-line">
             {DAY_ORDER.map((d) => {
-              const t = form.days[d];
+              const h = form.days[d];
               return (
                 <div key={d} className="flex flex-wrap items-center gap-3 py-2.5">
-                  <span className="w-24 text-sm font-semibold text-ink">{DAY_LABEL[d]}</span>
+                  <span className="w-24 text-sm font-semibold text-ink">{dayName(d)}</span>
                   <label className="flex items-center gap-2 text-xs text-ink-muted">
-                    <Toggle size="sm" checked={!t.closed} onChange={(v) => setDay(d, { closed: !v })} label={`${DAY_LABEL[d]} open`} disabled={disabled} />
-                    {t.closed ? "Closed" : "Open"}
+                    <Toggle size="sm" checked={!h.closed} onChange={(v) => setDay(d, { closed: !v })} label={t("tm.dayOpen", { day: dayName(d) })} disabled={disabled} />
+                    {h.closed ? t("store.closed") : t("store.open")}
                   </label>
-                  {!t.closed && (
+                  {!h.closed && (
                     <div className="flex items-center gap-2">
-                      <input type="time" value={t.open} onChange={(e) => setDay(d, { open: e.target.value })} disabled={disabled} aria-label={`${DAY_LABEL[d]} opens`} className={cn(inputClass, "w-32")} />
-                      <span className="text-xs text-ink-subtle">to</span>
-                      <input type="time" value={t.close} onChange={(e) => setDay(d, { close: e.target.value })} disabled={disabled} aria-label={`${DAY_LABEL[d]} closes`} className={cn(inputClass, "w-32")} />
+                      <input type="time" value={h.open} onChange={(e) => setDay(d, { open: e.target.value })} disabled={disabled} aria-label={t("tm.dayOpens", { day: dayName(d) })} className={cn(inputClass, "w-32")} />
+                      <span className="text-xs text-ink-subtle">{t("range.to")}</span>
+                      <input type="time" value={h.close} onChange={(e) => setDay(d, { close: e.target.value })} disabled={disabled} aria-label={t("tm.dayCloses", { day: dayName(d) })} className={cn(inputClass, "w-32")} />
                     </div>
                   )}
                   <button type="button" onClick={() => copyToAll(d)} disabled={disabled} className="ml-auto flex items-center gap-1 text-[11px] font-semibold text-ink-subtle hover:text-brand-text disabled:opacity-50">
-                    <Copy className="size-3" aria-hidden /> Copy to all days
+                    <Copy className="size-3" aria-hidden /> {t("tm.copyAll")}
                   </button>
                 </div>
               );
@@ -269,23 +273,23 @@ export default function TimingPage() {
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card>
-            <CardTitle icon={<ShoppingBag className="size-4 text-brand-text" aria-hidden />}>Order types</CardTitle>
+            <CardTitle icon={<ShoppingBag className="size-4 text-brand-text" aria-hidden />}>{t("tm.orderTypes")}</CardTitle>
             <div className="space-y-3">
               {(
                 [
-                  ["delivery", "Home delivery", Bike],
-                  ["takeaway", "Takeaway", ShoppingBag],
-                  ["dineIn", "Dine-in (order at the table)", UtensilsCrossed],
+                  ["delivery", "tm.homeDelivery", Bike],
+                  ["takeaway", "orderType.takeaway", ShoppingBag],
+                  ["dineIn", "tm.dineInTable", UtensilsCrossed],
                 ] as const
               ).map(([key, label, Icon]) => (
                 <div key={key} className="flex items-center justify-between rounded-xl border border-line p-3">
                   <span className="flex items-center gap-2 text-sm font-medium text-ink">
-                    <Icon className="size-4 text-ink-subtle" aria-hidden /> {label}
+                    <Icon className="size-4 text-ink-subtle" aria-hidden /> {t(label)}
                   </span>
-                  <Toggle checked={form[key]} onChange={(v) => set(key, v)} label={label} disabled={disabled} />
+                  <Toggle checked={form[key]} onChange={(v) => set(key, v)} label={t(label)} disabled={disabled} />
                 </div>
               ))}
-              <Field label="Minimum order amount (₹)" htmlFor="min-order" hint="0 = no minimum">
+              <Field label={t("tm.minOrder")} htmlFor="min-order" hint={t("tm.noMin")}>
                 <input id="min-order" type="number" min={0} step={1} value={form.minOrder} onChange={(e) => set("minOrder", e.target.value)} disabled={disabled} className={inputClass} />
               </Field>
             </div>

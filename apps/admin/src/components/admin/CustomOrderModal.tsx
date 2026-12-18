@@ -10,6 +10,7 @@ import { apiPost } from "@/lib/api";
 import { BILL_TYPES, CUSTOM_GST_RATES, customTotals, isGstin, isSac, quantityLabel, roomGstRate } from "@/lib/admin/billing";
 import type { BillType } from "@/lib/admin/types";
 import { BackdateField, backdateValue, noBackdate } from "@/components/admin/BackdateField";
+import { useT } from "@/lib/i18n/I18nProvider";
 
 /**
  * Custom order (any member from migration 0026; managers and owners before): a bill for anything that isn't on the menu,
@@ -61,6 +62,7 @@ export function CustomOrderModal({ open, onClose, onCreated }: { open: boolean; 
 
 function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreated: (ref: string) => void }) {
   const { billing, isManager } = useAdmin();
+  const t = useT();
   // Entered later: the time the order was actually taken (managers and owners, database 1.27.0)
   const canBackdate = isManager && !!billing.orderEdits;
   const [backdate, setBackdate] = useState(noBackdate);
@@ -109,14 +111,14 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
         return next;
       })
     );
-  const changeBillType = (t: BillType) => {
+  const changeBillType = (bt: BillType) => {
     const prev = BILL_TYPES[billType];
-    setBillType(t);
+    setBillType(bt);
     setLines((list) =>
       list.map((l) => ({
         ...l,
-        sac: l.sac === prev.sac ? BILL_TYPES[t].sac : l.sac,
-        gstRate: l.rateTouched ? l.gstRate : t === "room" && Number(l.unitPrice) > 0 ? roomGstRate(Number(l.unitPrice)) : BILL_TYPES[t].rate,
+        sac: l.sac === prev.sac ? BILL_TYPES[bt].sac : l.sac,
+        gstRate: l.rateTouched ? l.gstRate : bt === "room" && Number(l.unitPrice) > 0 ? roomGstRate(Number(l.unitPrice)) : BILL_TYPES[bt].rate,
       }))
     );
   };
@@ -125,20 +127,20 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
     e.preventDefault();
     setError(null);
     const digits = phone.replace(/\D/g, "");
-    if (category.trim().length < 2) return setError("Say what this order is for, for example Guest House.");
-    if (digits && !/^[6-9]\d{9}$/.test(digits.slice(-10))) return setError("Enter a valid 10-digit mobile number, or leave it empty.");
+    if (category.trim().length < 2) return setError(t("co.errCategory"));
+    if (digits && !/^[6-9]\d{9}$/.test(digits.slice(-10))) return setError(t("no.errPhone"));
     const usedFields = fields.filter((f) => f.label.trim() || f.value.trim());
-    if (usedFields.some((f) => !f.label.trim() || !f.value.trim())) return setError("Each field needs a name and a value, or remove it.");
-    if (parsed.some((l) => !l.description)) return setError("Describe every line, or remove the empty ones.");
-    if (parsed.some((l) => !(l.quantity >= 1 && l.quantity <= 9999))) return setError(qtyLabel === "Nights" ? "Nights must be whole numbers from 1 to 9,999." : "Quantities must be whole numbers from 1 to 9,999.");
+    if (usedFields.some((f) => !f.label.trim() || !f.value.trim())) return setError(t("co.errField"));
+    if (parsed.some((l) => !l.description)) return setError(t("co.errLine"));
+    if (parsed.some((l) => !(l.quantity >= 1 && l.quantity <= 9999))) return setError(qtyLabel === "Nights" ? t("co.errNights") : t("co.errQty"));
     if (lines.some((l) => !/^\d{1,7}(\.\d{1,2})?$/.test(l.unitPrice.trim()) || Number(l.unitPrice) > 1_000_000))
-      return setError("Enter a price for every line (₹0 to ₹10,00,000, at most 2 decimals).");
-    if (receivedNum < 0 || receivedNum > totals.total) return setError(`The amount received can be at most ${formatINR(totals.total)}.`);
-    if (noGstin && parsed.some((l) => l.gstRate > 0)) return setError("GST can't be charged without the outlet's GSTIN. Set each line's GST to 0%, or ask the owner to add the GSTIN in Payments & GST.");
-    if (billing.gstDocs && lines.some((l) => l.sac.trim() && !isSac(l.sac))) return setError("A SAC / HSN code has 4 to 8 digits, or leave it empty.");
+      return setError(t("co.errPrice"));
+    if (receivedNum < 0 || receivedNum > totals.total) return setError(t("co.errReceived", { amount: formatINR(totals.total) }));
+    if (noGstin && parsed.some((l) => l.gstRate > 0)) return setError(t("co.errNoGstin"));
+    if (billing.gstDocs && lines.some((l) => l.sac.trim() && !isSac(l.sac))) return setError(t("co.errSac"));
     const sendBuyer = billing.gstDocs && asBusiness && (buyer.name.trim() || buyer.gstin.trim() || buyer.address.trim());
-    if (sendBuyer && buyer.gstin.trim() && !isGstin(buyer.gstin)) return setError("That GSTIN doesn't look right. It has 15 characters, like 19ABCDE1234F1Z5.");
-    if (sendBuyer && buyer.name.trim().length < 2) return setError("Enter the business name for the bill.");
+    if (sendBuyer && buyer.gstin.trim() && !isGstin(buyer.gstin)) return setError(t("co.errGstin"));
+    if (sendBuyer && buyer.name.trim().length < 2) return setError(t("co.errBusiness"));
     const when = backdateValue(canBackdate ? backdate : { ...backdate, on: false });
     if (!when.ok) return setError(when.error);
 
@@ -166,7 +168,7 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
       onClose();
     } catch (err) {
       const msg = errorText(err);
-      setError(/create_custom_order_v1|could not find the function/i.test(msg) ? "Custom orders need a database update (migration 0023). Ask the owner to run it." : msg);
+      setError(/create_custom_order_v1|could not find the function/i.test(msg) ? t("co.errMigration") : msg);
       idemKey.current = newKey();
     } finally {
       setSaving(false);
@@ -182,9 +184,9 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
     <form onSubmit={submit} className="flex max-h-[92dvh] min-h-0 w-full min-w-0 flex-col">
       <header className="border-b border-line px-4 py-3.5 pr-14 sm:px-5">
         <h2 id="custom-order-title" className="font-display text-lg font-bold text-ink">
-          Custom order
+          {t("co.title")}
         </h2>
-        <p className="text-xs text-ink-subtle">For anything that isn&apos;t on the menu: rooms, events, catering, hire. You set every line and price.</p>
+        <p className="text-xs text-ink-subtle">{t("co.hint")}</p>
       </header>
 
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
@@ -192,7 +194,7 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
         <section className="grid gap-3 sm:grid-cols-3">
           <div>
             <label htmlFor="co-category" className={label}>
-              Order for
+              {t("co.orderFor")}
             </label>
             <input
               id="co-category"
@@ -200,8 +202,8 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
               value={category}
               onChange={(e) => {
                 setCategory(e.target.value);
-                const t = CATEGORY_BILL[e.target.value];
-                if (t && billing.gstDocs) changeBillType(t);
+                const bt = CATEGORY_BILL[e.target.value];
+                if (bt && billing.gstDocs) changeBillType(bt);
               }}
               maxLength={40}
               className={inputClass}
@@ -215,13 +217,13 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
           </div>
           <div>
             <label htmlFor="co-name" className={label}>
-              Customer name
+              {t("no.customerName")}
             </label>
-            <input id="co-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Optional" className={inputClass} />
+            <input id="co-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder={t("no.optional")} className={inputClass} />
           </div>
           <div>
             <label htmlFor="co-phone" className={label}>
-              Mobile (optional)
+              {t("co.mobileOptional")}
             </label>
             <input id="co-phone" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" maxLength={14} className={inputClass} />
           </div>
@@ -230,11 +232,11 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
         {billing.gstDocs && (
           <section className="space-y-3">
             <div>
-              <span className={label}>Bill type (sets the service code and GST rate of new lines)</span>
-              <div className="inline-flex flex-wrap rounded-xl border border-line bg-surface-2 p-1" role="radiogroup" aria-label="Bill type">
-                {(Object.keys(BILL_TYPES) as BillType[]).map((t) => (
-                  <button key={t} type="button" role="radio" aria-checked={billType === t} onClick={() => changeBillType(t)} className={seg(billType === t)}>
-                    {BILL_TYPES[t].label}
+              <span className={label}>{t("co.billType")}</span>
+              <div className="inline-flex flex-wrap rounded-xl border border-line bg-surface-2 p-1" role="radiogroup" aria-label={t("co.billTypeLabel")}>
+                {(Object.keys(BILL_TYPES) as BillType[]).map((bt) => (
+                  <button key={bt} type="button" role="radio" aria-checked={billType === bt} onClick={() => changeBillType(bt)} className={seg(billType === bt)}>
+                    {t.dyn(`billType.${bt}`, BILL_TYPES[bt].label)}
                   </button>
                 ))}
               </div>
@@ -242,20 +244,20 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
             <div>
               <label className="flex items-center gap-2 text-sm font-semibold text-ink">
                 <input type="checkbox" checked={asBusiness} onChange={(e) => setAsBusiness(e.target.checked)} className="size-4 accent-(--brand)" />
-                Bill to a business (GSTIN)
+                {t("co.billToBusiness")}
               </label>
               {asBusiness && (
                 <div className="mt-2 grid gap-2 sm:grid-cols-3">
-                  <input value={buyer.name} onChange={(e) => setBuyer({ ...buyer, name: e.target.value })} maxLength={100} placeholder="Business name" aria-label="Business name" className={inputClass} />
+                  <input value={buyer.name} onChange={(e) => setBuyer({ ...buyer, name: e.target.value })} maxLength={100} placeholder={t("co.businessName")} aria-label={t("co.businessName")} className={inputClass} />
                   <input
                     value={buyer.gstin}
                     onChange={(e) => setBuyer({ ...buyer, gstin: e.target.value.toUpperCase() })}
                     maxLength={15}
-                    placeholder="GSTIN (optional)"
-                    aria-label="Business GSTIN"
+                    placeholder={t("co.gstinOptional")}
+                    aria-label={t("co.businessGstin")}
                     className={cn(inputClass, "font-mono")}
                   />
-                  <input value={buyer.address} onChange={(e) => setBuyer({ ...buyer, address: e.target.value })} maxLength={200} placeholder="Address (optional)" aria-label="Business address" className={inputClass} />
+                  <input value={buyer.address} onChange={(e) => setBuyer({ ...buyer, address: e.target.value })} maxLength={200} placeholder={t("co.addressOptional")} aria-label={t("co.businessAddress")} className={inputClass} />
                 </div>
               )}
             </div>
@@ -265,16 +267,16 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
         {/* Free fields */}
         <section>
           <div className="mb-2 flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-bold text-ink">Details</h3>
-            <span className="text-xs text-ink-subtle">Any name and value, printed on the bill</span>
+            <h3 className="text-sm font-bold text-ink">{t("co.details")}</h3>
+            <span className="text-xs text-ink-subtle">{t("co.detailsHint")}</span>
           </div>
           {fields.length > 0 && (
             <ul className="mb-2 space-y-2">
               {fields.map((f) => (
                 <li key={f.id} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] gap-2">
-                  <input value={f.label} onChange={(e) => updateField(f.id, { label: e.target.value })} maxLength={40} placeholder="Name, e.g. Room" aria-label="Field name" className={inputClass} />
-                  <input value={f.value} onChange={(e) => updateField(f.id, { value: e.target.value })} maxLength={200} placeholder="Value, e.g. 102" aria-label={`Value for ${f.label || "field"}`} className={inputClass} />
-                  <button type="button" onClick={() => setFields((list) => list.filter((x) => x.id !== f.id))} aria-label={`Remove ${f.label || "field"}`} className="rounded-lg p-2 text-ink-muted hover:bg-danger-soft hover:text-danger-ink">
+                  <input value={f.label} onChange={(e) => updateField(f.id, { label: e.target.value })} maxLength={40} placeholder={t("co.fieldName")} aria-label={t("co.fieldNameLabel")} className={inputClass} />
+                  <input value={f.value} onChange={(e) => updateField(f.id, { value: e.target.value })} maxLength={200} placeholder={t("co.fieldValue")} aria-label={t("co.valueFor", { name: f.label || t("co.field") })} className={inputClass} />
+                  <button type="button" onClick={() => setFields((list) => list.filter((x) => x.id !== f.id))} aria-label={t("co.removeField", { name: f.label || t("co.field") })} className="rounded-lg p-2 text-ink-muted hover:bg-danger-soft hover:text-danger-ink">
                     <Trash2 className="size-4" aria-hidden />
                   </button>
                 </li>
@@ -289,7 +291,7 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
             ))}
             {fields.length < MAX_FIELDS && (
               <button type="button" onClick={() => addField()} className="flex items-center gap-1 rounded-lg border border-dashed border-line-strong px-2.5 py-1.5 text-xs font-semibold text-ink">
-                <Plus className="size-3.5" aria-hidden /> Add field
+                <Plus className="size-3.5" aria-hidden /> {t("co.addField")}
               </button>
             )}
           </div>
@@ -297,16 +299,16 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
 
         {/* Lines */}
         <section>
-          <h3 className="mb-2 text-sm font-bold text-ink">Lines</h3>
+          <h3 className="mb-2 text-sm font-bold text-ink">{t("co.lines")}</h3>
           {noGstin && (
             <p className="mb-2 rounded-xl border border-line bg-surface-2 p-2.5 text-xs text-ink-muted">
-              GST can&apos;t be charged yet: the owner adds the outlet&apos;s GSTIN in Payments &amp; GST. Until then, set each line&apos;s GST to 0%.
+              {t("co.noGstin")}
             </p>
           )}
           <div className={cn("hidden gap-2 px-0.5 pb-1 text-[11px] font-semibold text-ink-subtle sm:grid", lineGrid)}>
-            <span>Description</span>
-            <span>{qtyLabel}</span>
-            <span>Price (₹)</span>
+            <span>{t("co.description")}</span>
+            <span>{qtyLabel === "Nights" ? t("co.nights") : t("co.qty")}</span>
+            <span>{t("co.priceRs")}</span>
             <span>GST</span>
             {billing.gstDocs && <span>SAC</span>}
             <span />
@@ -318,13 +320,13 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
                   value={l.description}
                   onChange={(e) => updateLine(l.id, { description: e.target.value })}
                   maxLength={120}
-                  placeholder={i === 0 ? "e.g. Deluxe room, per night" : "Description"}
-                  aria-label={`Line ${i + 1} description`}
+                  placeholder={i === 0 ? t("co.descPlaceholder") : t("co.description")}
+                  aria-label={t("co.lineDesc", { n: i + 1 })}
                   className={cn(inputClass, "col-span-3 sm:col-span-1")}
                 />
-                <input value={l.quantity} onChange={(e) => updateLine(l.id, { quantity: e.target.value })} inputMode="numeric" aria-label={`Line ${i + 1} ${qtyLabel === "Nights" ? "nights" : "quantity"}`} className={inputClass} />
-                <input value={l.unitPrice} onChange={(e) => updateLine(l.id, { unitPrice: e.target.value })} inputMode="decimal" placeholder="0" aria-label={`Line ${i + 1} price per unit`} className={inputClass} />
-                <select value={l.gstRate} onChange={(e) => updateLine(l.id, { gstRate: Number(e.target.value), rateTouched: true })} aria-label={`Line ${i + 1} GST rate`} className={inputClass}>
+                <input value={l.quantity} onChange={(e) => updateLine(l.id, { quantity: e.target.value })} inputMode="numeric" aria-label={t(qtyLabel === "Nights" ? "co.lineNights" : "co.lineQty", { n: i + 1 })} className={inputClass} />
+                <input value={l.unitPrice} onChange={(e) => updateLine(l.id, { unitPrice: e.target.value })} inputMode="decimal" placeholder="0" aria-label={t("co.linePrice", { n: i + 1 })} className={inputClass} />
+                <select value={l.gstRate} onChange={(e) => updateLine(l.id, { gstRate: Number(e.target.value), rateTouched: true })} aria-label={t("co.lineGst", { n: i + 1 })} className={inputClass}>
                   {CUSTOM_GST_RATES.map((r) => (
                     <option key={r} value={r}>
                       {r}%
@@ -337,7 +339,7 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
                     onChange={(e) => updateLine(l.id, { sac: e.target.value.replace(/[^0-9]/g, "").slice(0, 8) })}
                     inputMode="numeric"
                     placeholder="SAC"
-                    aria-label={`Line ${i + 1} SAC / HSN code`}
+                    aria-label={t("co.lineSac", { n: i + 1 })}
                     className={cn(inputClass, "font-mono")}
                   />
                 )}
@@ -345,7 +347,7 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
                   type="button"
                   disabled={lines.length === 1}
                   onClick={() => setLines((list) => list.filter((x) => x.id !== l.id))}
-                  aria-label={`Remove line ${i + 1}`}
+                  aria-label={t("co.removeLine", { n: i + 1 })}
                   className="rounded-lg p-2 text-ink-muted hover:bg-danger-soft hover:text-danger-ink disabled:opacity-30"
                 >
                   <Trash2 className="size-4" aria-hidden />
@@ -355,19 +357,19 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
           </ul>
           {lines.length < MAX_LINES && (
             <button type="button" onClick={addLine} className="mt-2 flex items-center gap-1 rounded-lg border border-dashed border-line-strong px-2.5 py-1.5 text-xs font-semibold text-ink">
-              <Plus className="size-3.5" aria-hidden /> Add line
+              <Plus className="size-3.5" aria-hidden /> {t("co.addLine")}
             </button>
           )}
           <p className="mt-2 text-[11px] text-ink-subtle">
-            {billing.gstInclusive ? "Prices include GST: the tax is worked out of each price." : "GST is added on top of each price."} {billType === "room" && billing.gstDocs
-              ? "Room lines suggest 5% up to ₹7,500 per night and 18% above; change it if your accountant says otherwise."
-              : "Check the right rate with your accountant (for example, rooms and restaurant food can have different rates)."}
+            {billing.gstInclusive ? t("co.pricesInclGst") : t("co.gstOnTop")} {billType === "room" && billing.gstDocs
+              ? t("co.roomRates")
+              : t("co.checkRate")}
           </p>
         </section>
 
         <section>
           <label htmlFor="co-details" className={label}>
-            Additional details (printed on the bill)
+            {t("co.additional")}
           </label>
           <textarea
             id="co-details"
@@ -375,31 +377,31 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
             onChange={(e) => setDetails(e.target.value)}
             maxLength={1000}
             rows={3}
-            placeholder="e.g. Check-in after 2 pm. Breakfast included. Extra mattress for one guest."
+            placeholder={t("co.additionalPlaceholder")}
             className={inputClass}
           />
-          <p className="mt-1 text-[11px] text-ink-subtle">Printed as written, line breaks included ({details.length}/1000).</p>
+          <p className="mt-1 text-[11px] text-ink-subtle">{t("co.printedAsWritten", { n: details.length })}</p>
         </section>
 
         <section className="grid gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor="co-notes" className={label}>
-              Notes (not printed)
+              {t("co.notesNotPrinted")}
             </label>
             <textarea id="co-notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} rows={3} className={inputClass} />
           </div>
           <div className="space-y-3">
             <div>
-              <span className={label}>Status</span>
-              <div className="inline-flex rounded-xl border border-line bg-surface-2 p-1" role="radiogroup" aria-label="Status">
+              <span className={label}>{t("co.status")}</span>
+              <div className="inline-flex rounded-xl border border-line bg-surface-2 p-1" role="radiogroup" aria-label={t("co.status")}>
                 {(
                   [
-                    ["confirmed", "Open"],
-                    ["completed", "Completed"],
+                    ["confirmed", "co.open"],
+                    ["completed", "status.completed"],
                   ] as const
-                ).map(([v, t]) => (
+                ).map(([v, k]) => (
                   <button key={v} type="button" role="radio" aria-checked={status === v} onClick={() => setStatus(v)} className={seg(status === v)}>
-                    {t}
+                    {t(k)}
                   </button>
                 ))}
               </div>
@@ -407,28 +409,28 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label htmlFor="co-received" className={label}>
-                  Received now (₹)
+                  {t("co.receivedNow")}
                 </label>
                 <input id="co-received" value={received} onChange={(e) => setReceived(e.target.value)} inputMode="decimal" placeholder="0" className={inputClass} />
                 <button type="button" onClick={() => setReceived(String(totals.total))} className="mt-1 text-[11px] font-semibold text-brand-text hover:underline">
-                  Full amount
+                  {t("co.fullAmount")}
                 </button>
               </div>
               {receivedNum > 0 && (
               <div>
                 <label htmlFor="co-mode" className={label}>
-                  Paid by
+                  {t("no.paidBy")}
                 </label>
                 <select id="co-mode" value={payMode} onChange={(e) => setPayMode(e.target.value as PayMode)} className={inputClass}>
-                  <option value="cash">Cash</option>
-                  <option value="upi">UPI</option>
-                  <option value="card">Card</option>
+                  <option value="cash">{t("payMode.cash")}</option>
+                  <option value="upi">{t("payMode.upi")}</option>
+                  <option value="card">{t("payMode.card")}</option>
                 </select>
               </div>
               )}
             </div>
             {canBackdate && (
-              <BackdateField value={backdate} onChange={setBackdate} note={receivedNum > 0 ? "The payment is recorded with the time you enter it." : undefined} />
+              <BackdateField value={backdate} onChange={setBackdate} note={receivedNum > 0 ? t("co.paymentTimeNote") : undefined} />
             )}
           </div>
         </section>
@@ -438,7 +440,7 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
         <dl className="space-y-0.5 text-xs">
           {totals.tax > 0 && (
             <div className="flex justify-between text-ink-muted">
-              <dt>Taxable value</dt>
+              <dt>{t("no.taxable")}</dt>
               <dd className="tabular-nums">{formatINR(totals.taxable)}</dd>
             </div>
           )}
@@ -447,18 +449,18 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
             .map((r) => (
               <div key={r.rate} className="flex justify-between text-ink-muted">
                 <dt>
-                  CGST {r.rate / 2}% + SGST {r.rate / 2}%{billing.gstInclusive ? " (incl.)" : ""}
+                  CGST {r.rate / 2}% + SGST {r.rate / 2}%{billing.gstInclusive ? t("no.incl") : ""}
                 </dt>
                 <dd className="tabular-nums">{formatINR(r.tax)}</dd>
               </div>
             ))}
           <div className="flex justify-between pt-1 text-base font-extrabold text-ink">
-            <dt>Total</dt>
+            <dt>{t("common.total")}</dt>
             <dd className="tabular-nums">{formatINR(totals.total)}</dd>
           </div>
           {receivedNum > 0 && receivedNum < totals.total && (
             <div className="flex justify-between font-semibold text-warning-ink">
-              <dt>Due after this payment</dt>
+              <dt>{t("co.dueAfter")}</dt>
               <dd className="tabular-nums">{formatINR(Math.round((totals.total - receivedNum) * 100) / 100)}</dd>
             </div>
           )}
@@ -470,7 +472,7 @@ function CustomOrderForm({ onClose, onCreated }: { onClose: () => void; onCreate
           className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-on-brand shadow-card transition hover:bg-brand-hover disabled:opacity-50"
         >
           {saving ? <Spinner className="size-4" /> : <Check className="size-4" aria-hidden />}
-          Create custom order · {formatINR(totals.total)}
+          {t("co.create", { amount: formatINR(totals.total) })}
         </button>
       </footer>
     </form>

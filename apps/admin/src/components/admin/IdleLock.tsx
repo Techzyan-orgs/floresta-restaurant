@@ -4,6 +4,7 @@ import { BellRing, CalendarCheck, Lock, LogOut } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { TURNSTILE_ENABLED, TurnstileWidget, type TurnstileHandle } from "@shared/components/ui/TurnstileWidget";
 import { LOCKED_EVENT, apiPost } from "@/lib/api";
+import { useT } from "@/lib/i18n/I18nProvider";
 import { Notice, Spinner, errorText, inputClass } from "./ui";
 
 /** Minutes without a click or key press before the portal locks (0 = never). The server enforces the same rule. */
@@ -109,6 +110,7 @@ function LockScreen({
   onUnlock: () => void;
   onSignOut: () => void;
 }) {
+  const t = useT();
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -140,36 +142,38 @@ function LockScreen({
         <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-brand-soft text-brand-soft-ink">
           <Lock className="size-6" aria-hidden />
         </div>
-        <h1 className="mt-3 font-display text-lg font-semibold text-ink">Admin portal locked</h1>
-        <p className="mt-1 text-sm text-ink-muted">Locked after {LOCK_MINUTES % 60 === 0 ? `${LOCK_MINUTES / 60} hour${LOCK_MINUTES === 60 ? "" : "s"}` : `${LOCK_MINUTES} minutes`} without activity. Alerts keep ringing while locked.</p>
+        <h1 className="mt-3 font-display text-lg font-semibold text-ink">{t("lock.title")}</h1>
+        <p className="mt-1 text-sm text-ink-muted">
+          {LOCK_MINUTES % 60 === 0 ? t.n("lock.afterHours", LOCK_MINUTES / 60) : t("lock.afterMinutes", { n: LOCK_MINUTES })}
+        </p>
 
         <div className="mt-4 grid grid-cols-2 gap-2 text-left">
           <div className={`rounded-xl border p-3 ${pendingOrders ? "border-danger/40 bg-danger-soft text-danger-ink" : "border-line bg-surface-2 text-ink-muted"}`}>
             <BellRing className="size-4" aria-hidden />
             <p className="mt-1 text-2xl font-bold tabular-nums">{pendingOrders}</p>
-            <p className="text-xs font-semibold">new {pendingOrders === 1 ? "order" : "orders"}</p>
+            <p className="text-xs font-semibold">{t.n("lock.newOrders", pendingOrders)}</p>
           </div>
           <div className={`rounded-xl border p-3 ${pendingBookings ? "border-warning/40 bg-warning-soft text-warning-ink" : "border-line bg-surface-2 text-ink-muted"}`}>
             <CalendarCheck className="size-4" aria-hidden />
             <p className="mt-1 text-2xl font-bold tabular-nums">{pendingBookings}</p>
-            <p className="text-xs font-semibold">booking {pendingBookings === 1 ? "request" : "requests"}</p>
+            <p className="text-xs font-semibold">{t.n("lock.bookingRequests", pendingBookings)}</p>
           </div>
         </div>
 
         <form onSubmit={submit} className="mt-5 space-y-3 text-left">
           <input type="text" name="username" autoComplete="username" value={email} readOnly hidden />
           <label htmlFor="unlock-password" className="block text-xs font-semibold text-ink-muted">
-            Password for {email}
+            {t("lock.passwordFor", { email })}
           </label>
           <input id="unlock-password" type="password" autoComplete="current-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
           {TURNSTILE_ENABLED && <TurnstileWidget ref={captchaRef} action="login" onToken={setCaptcha} />}
           {error && <Notice tone="error">{error}</Notice>}
           <button type="submit" disabled={busy || !password} className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-2.5 text-sm font-semibold text-on-brand hover:bg-brand-hover disabled:opacity-60">
-            {busy ? <Spinner /> : <Lock className="size-4" aria-hidden />} Unlock
+            {busy ? <Spinner /> : <Lock className="size-4" aria-hidden />} {t("lock.unlock")}
           </button>
         </form>
         <button type="button" onClick={onSignOut} className="mt-3 flex w-full items-center justify-center gap-1.5 text-xs font-semibold text-ink-muted hover:text-ink">
-          <LogOut className="size-3.5" aria-hidden /> Sign out instead
+          <LogOut className="size-3.5" aria-hidden /> {t("lock.signOutInstead")}
         </button>
       </div>
     </div>

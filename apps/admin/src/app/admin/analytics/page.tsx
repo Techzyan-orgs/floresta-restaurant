@@ -19,11 +19,9 @@ import {
   StatCard,
   errorText,
 } from "@/components/admin/ui";
-import {
-  ORDER_TYPE_LABEL,
-  PAYMENT_MODE_LABEL,
-  istDateKey,
-} from "@/lib/admin/types";
+import { istDateKey } from "@/lib/admin/types";
+import { useT } from "@/lib/i18n/I18nProvider";
+import * as L from "@/lib/i18n/labels";
 import { DateRangePicker } from "@/components/admin/DateRangePicker";
 import {
   addDaysKey,
@@ -45,11 +43,12 @@ const PRESETS: RangePreset[] = ["7d", "1m", "3m", "6m", "1y", "all", "custom"];
  */
 export default function AnalyticsPage() {
   const { isManager } = useAdmin();
+  const t = useT();
   if (!isManager) {
     return (
       <div>
-        <PageHeader title="Analytics" />
-        <Notice tone="info">Analytics is for managers and the owner.</Notice>
+        <PageHeader title={t("nav.analytics")} />
+        <Notice tone="info">{t("an.managersOnly")}</Notice>
       </div>
     );
   }
@@ -58,6 +57,7 @@ export default function AnalyticsPage() {
 
 /** Spicy Garden /admin/analytics: revenue by day, top dishes, order mix. Single-hue charts with hover values and a table view. */
 function AnalyticsReport() {
+  const t = useT();
   const [range, setRange] = useState<RangePreset>("7d");
   const [custom, setCustom] = useState<CustomRange>(() => {
     const today = istDateKey(new Date());
@@ -103,8 +103,8 @@ function AnalyticsReport() {
   return (
     <div>
       <PageHeader
-        title="Analytics"
-        description="Revenue counts completed orders (website and counter), minus refunds. Orders still in progress and cancelled orders are shown separately."
+        title={t("nav.analytics")}
+        description={t("an.description")}
         actions={
           <DateRangePicker
             presets={PRESETS}
@@ -117,49 +117,48 @@ function AnalyticsReport() {
       />
 
       {error && <Notice tone="error">{error}</Notice>}
-      {rangeError && <Notice tone="info">{rangeError}</Notice>}
+      {rangeError && <Notice tone="info">{L.rangeErrorText(t, rangeError)}</Notice>}
       {truncated && (
         <Notice tone="info">
-          This range has more than 20,000 orders; the figures cover the first
-          20,000.
+          {t("an.truncated")}
         </Notice>
       )}
       {!stats ? (
-        !error && !rangeError && <Loading label="Crunching numbers…" />
+        !error && !rangeError && <Loading label={t("an.loading")} />
       ) : (
         <div className="space-y-6">
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <StatCard
-              label="Revenue"
+              label={t("an.revenue")}
               value={formatINR(Math.round(stats.revenue))}
               hint={
                 stats.discounts
-                  ? `after ${formatINR(Math.round(stats.discounts))} in discounts`
+                  ? t("an.afterDiscounts", { amount: formatINR(Math.round(stats.discounts)) })
                   : undefined
               }
               icon={<IndianRupee className="size-4" aria-hidden />}
               tone="accent"
             />
             <StatCard
-              label="Completed orders"
+              label={t("an.completed")}
               value={stats.count}
               hint={
                 stats.openCount
-                  ? `+ ${stats.openCount} in progress (${formatINR(Math.round(stats.openValue))})`
+                  ? t("an.inProgress", { n: stats.openCount, amount: formatINR(Math.round(stats.openValue)) })
                   : undefined
               }
               icon={<ShoppingBag className="size-4" aria-hidden />}
             />
             <StatCard
-              label="Average order"
+              label={t("an.average")}
               value={stats.count ? formatINR(Math.round(stats.aov)) : "—"}
               icon={<ReceiptText className="size-4" aria-hidden />}
               tone="info"
             />
             <StatCard
-              label="Cancelled"
+              label={t("an.cancelled")}
               value={stats.cancelled}
-              hint={stats.refunded ? `${stats.refunded} refunded` : undefined}
+              hint={stats.refunded ? t("an.refunded", { n: stats.refunded }) : undefined}
               icon={<XCircle className="size-4" aria-hidden />}
               tone="danger"
             />
@@ -172,17 +171,16 @@ function AnalyticsReport() {
                 <BarChart3 className="size-4 text-brand-text" aria-hidden />
               }
             >
-              Revenue by {stats.monthly ? "month" : "day"}
+              {stats.monthly ? t("an.byMonth") : t("an.byDay")}
             </CardTitle>
             <div className="mb-2 h-5 text-xs text-ink-muted" aria-live="polite">
               {hovered ? (
                 <>
                   <strong className="text-ink">{hovered.label}</strong> ·{" "}
-                  {formatINR(Math.round(hovered.revenue))} · {hovered.orders}{" "}
-                  {hovered.orders === 1 ? "order" : "orders"}
+                  {formatINR(Math.round(hovered.revenue))} · {t.n("an.orders", hovered.orders)}
                 </>
               ) : (
-                `Peak ${stats.monthly ? "month" : "day"} ${formatINR(Math.round(stats.maxDay === 1 ? 0 : stats.maxDay))}. Hover a bar for details.`
+                t(stats.monthly ? "an.peakMonth" : "an.peakDay", { amount: formatINR(Math.round(stats.maxDay === 1 ? 0 : stats.maxDay)) })
               )}
             </div>
             <div className="relative h-48">
@@ -206,7 +204,7 @@ function AnalyticsReport() {
                     onMouseEnter={() => setHover(i)}
                     onFocus={() => setHover(i)}
                     onBlur={() => setHover(null)}
-                    aria-label={`${d.label}: ${formatINR(Math.round(d.revenue))}, ${d.orders} orders`}
+                    aria-label={t("an.bar", { label: d.label, amount: formatINR(Math.round(d.revenue)), n: d.orders })}
                     className="group flex h-full flex-1 items-end justify-center focus:outline-none"
                   >
                     <span
@@ -230,14 +228,14 @@ function AnalyticsReport() {
             </div>
             <details className="mt-3 text-xs">
               <summary className="cursor-pointer font-semibold text-ink-muted hover:text-ink">
-                View as table
+                {t("an.table")}
               </summary>
               <table className="mt-2 w-full text-left">
                 <thead className="text-ink-subtle">
                   <tr>
-                    <th className="py-1 font-semibold">Day</th>
-                    <th className="py-1 text-right font-semibold">Orders</th>
-                    <th className="py-1 text-right font-semibold">Revenue</th>
+                    <th className="py-1 font-semibold">{stats.monthly ? t("g1.month") : t("an.day")}</th>
+                    <th className="py-1 text-right font-semibold">{t("an.orders")}</th>
+                    <th className="py-1 text-right font-semibold">{t("an.revenue")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line text-ink">
@@ -262,32 +260,32 @@ function AnalyticsReport() {
               <CardTitle
                 icon={<Trophy className="size-4 text-honey-500" aria-hidden />}
               >
-                Top dishes
+                {t("an.top")}
               </CardTitle>
               {stats.top.length === 0 ? (
                 <p className="py-6 text-center text-sm text-ink-muted">
-                  No dishes sold in this period.
+                  {t("an.noDishes")}
                 </p>
               ) : (
                 <ol className="space-y-2.5">
-                  {stats.top.map((t, i) => (
-                    <li key={t.name} className="text-sm">
+                  {stats.top.map((dish, i) => (
+                    <li key={dish.name} className="text-sm">
                       <div className="flex justify-between gap-3">
                         <span className="truncate text-ink">
                           <span className="mr-2 text-xs font-bold text-ink-subtle">
                             {i + 1}
                           </span>
-                          {t.name}
+                          {dish.name}
                         </span>
                         <span className="shrink-0 tabular-nums text-ink-muted">
-                          <strong className="text-ink">{t.qty}</strong> sold ·{" "}
-                          {formatINR(Math.round(t.revenue))}
+                          <strong className="text-ink">{dish.qty}</strong> {t("an.sold")} ·{" "}
+                          {formatINR(Math.round(dish.revenue))}
                         </span>
                       </div>
                       <div className="mt-1 h-1.5 rounded-full bg-surface-2">
                         <div
                           className="h-full rounded-full bg-brand"
-                          style={{ width: `${(t.qty / stats.maxTop) * 100}%` }}
+                          style={{ width: `${(dish.qty / stats.maxTop) * 100}%` }}
                         />
                       </div>
                     </li>
@@ -298,14 +296,14 @@ function AnalyticsReport() {
 
             <div className="space-y-4">
               <MixCard
-                title="Order types"
-                rows={stats.types.map(([k, v]) => [ORDER_TYPE_LABEL[k], v])}
+                title={t("an.types")}
+                rows={stats.types.map(([k, v]) => [t.dyn(`orderType.${k}`, k), v])}
                 total={stats.count}
               />
               <MixCard
-                title="Payment preference"
+                title={t("an.payments")}
                 rows={stats.payments.map(([k, v]) => [
-                  PAYMENT_MODE_LABEL[k],
+                  L.paymentModeLabel(t, k),
                   v,
                 ])}
                 total={stats.count}
@@ -327,11 +325,12 @@ function MixCard({
   rows: [string, number][];
   total: number;
 }) {
+  const t = useT();
   return (
     <Card>
       <CardTitle>{title}</CardTitle>
       {rows.length === 0 ? (
-        <p className="text-sm text-ink-muted">No orders yet.</p>
+        <p className="text-sm text-ink-muted">{t("an.noOrders")}</p>
       ) : (
         <ul className="space-y-2.5">
           {rows.map(([label, value]) => {

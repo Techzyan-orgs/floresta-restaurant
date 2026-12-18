@@ -6,6 +6,7 @@ import { Modal } from "@shared/components/ui/Modal";
 import { THEME_STORAGE_KEY } from "@shared/components/ui/ThemeToggle";
 import { ADMIN_THEMES, ADMIN_THEME_KEY, DEFAULT_ADMIN_THEME } from "@/lib/admin/themes";
 import { cn } from "@shared/lib/format";
+import { useT } from "@/lib/i18n/I18nProvider";
 
 /* Reads the live <html> state, so every picker instance and the pre-paint script agree. */
 function subscribe(onChange: () => void) {
@@ -54,6 +55,7 @@ function setDark(dark: boolean) {
 /** Sidebar button + centred dialog for the admin colour theme and light/dark mode (this device only). */
 export function AppearancePicker({ compact = false }: { compact?: boolean }) {
   const [open, setOpen] = useState(false);
+  const t = useT();
   const current = useSyncExternalStore(subscribe, themeSnapshot, () => DEFAULT_ADMIN_THEME);
   const dark = useSyncExternalStore(subscribe, darkSnapshot, () => false);
   const currentName = ADMIN_THEMES.find((t) => t.id === current)?.name ?? "Floresta";
@@ -63,7 +65,7 @@ export function AppearancePicker({ compact = false }: { compact?: boolean }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label={compact ? "Appearance" : undefined}
+        aria-label={compact ? t("appearance.title") : undefined}
         className={cn(
           compact
             ? "rounded-lg border border-line bg-surface-2 p-2 text-ink"
@@ -75,7 +77,7 @@ export function AppearancePicker({ compact = false }: { compact?: boolean }) {
         ) : (
           <>
             <span className="flex items-center gap-2">
-              <Palette className="size-4 text-brand-text" aria-hidden /> Appearance
+              <Palette className="size-4 text-brand-text" aria-hidden /> {t("appearance.title")}
             </span>
             <span className="truncate text-[10px] font-semibold text-ink-subtle">{currentName}</span>
           </>
@@ -85,16 +87,16 @@ export function AppearancePicker({ compact = false }: { compact?: boolean }) {
       <Modal open={open} onClose={() => setOpen(false)} labelledBy="appearance-title" size="xl">
         <div className="overflow-y-auto">
           <h2 id="appearance-title" className="pr-10 font-display text-xl text-ink">
-            Appearance
+            {t("appearance.title")}
           </h2>
-          <p className="mt-1 text-sm text-ink-muted">Colours for the admin portal on this device. The public website is not affected.</p>
+          <p className="mt-1 text-sm text-ink-muted">{t("appearance.body")}</p>
 
           <div className="mt-5 flex items-center justify-between gap-3">
-            <span className="text-sm font-semibold text-ink">Mode</span>
-            <div className="inline-flex rounded-xl border border-line bg-surface-2 p-1 text-xs font-semibold" role="radiogroup" aria-label="Light or dark mode">
+            <span className="text-sm font-semibold text-ink">{t("appearance.mode")}</span>
+            <div className="inline-flex rounded-xl border border-line bg-surface-2 p-1 text-xs font-semibold" role="radiogroup" aria-label={t("appearance.modeLabel")}>
               {[
-                { value: false, label: "Light", Icon: Sun },
-                { value: true, label: "Dark", Icon: Moon },
+                { value: false, label: t("appearance.light"), Icon: Sun },
+                { value: true, label: t("appearance.dark"), Icon: Moon },
               ].map(({ value, label, Icon }) => (
                 <button
                   key={label}
@@ -110,18 +112,18 @@ export function AppearancePicker({ compact = false }: { compact?: boolean }) {
             </div>
           </div>
 
-          <p className="mt-5 text-sm font-semibold text-ink">Theme</p>
-          <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Theme">
-            {ADMIN_THEMES.map((t) => {
-              const selected = t.id === current;
-              const [canvas, card, brand, accent] = t.swatch;
+          <p className="mt-5 text-sm font-semibold text-ink">{t("appearance.theme")}</p>
+          <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2" role="radiogroup" aria-label={t("appearance.theme")}>
+            {ADMIN_THEMES.map((theme) => {
+              const selected = theme.id === current;
+              const [canvas, card, brand, accent] = theme.swatch;
               return (
                 <button
-                  key={t.id}
+                  key={theme.id}
                   type="button"
                   role="radio"
                   aria-checked={selected}
-                  onClick={() => setTheme(t.id)}
+                  onClick={() => setTheme(theme.id)}
                   className={cn(
                     "group rounded-2xl border p-2.5 text-left transition",
                     selected ? "border-brand ring-2 ring-brand/30" : "border-line hover:border-line-strong"
@@ -138,9 +140,9 @@ export function AppearancePicker({ compact = false }: { compact?: boolean }) {
                     <span className="flex flex-1 flex-col gap-1.5 p-2">
                       <span
                         className="text-[11px] font-bold leading-none text-[#111827]"
-                        style={{ fontFamily: t.headingFont === "serif" ? "Georgia, serif" : "var(--font-inter), system-ui, sans-serif" }}
+                        style={{ fontFamily: theme.headingFont === "serif" ? "Georgia, serif" : "var(--font-inter), system-ui, sans-serif" }}
                       >
-                        Good evening
+                        {t("appearance.preview")}
                       </span>
                       <span className="flex gap-1.5">
                         {[0, 1, 2].map((i) => (
@@ -154,8 +156,8 @@ export function AppearancePicker({ compact = false }: { compact?: boolean }) {
                   </span>
                   <span className="mt-2 flex items-start justify-between gap-2">
                     <span>
-                      <span className="block text-sm font-semibold text-ink">{t.name}</span>
-                      <span className="block text-xs text-ink-muted">{t.description}</span>
+                      <span className="block text-sm font-semibold text-ink">{theme.name}</span>
+                      <span className="block text-xs text-ink-muted">{t.dyn(`theme.${theme.id}`, theme.description)}</span>
                     </span>
                     {selected && (
                       <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-brand text-on-brand">

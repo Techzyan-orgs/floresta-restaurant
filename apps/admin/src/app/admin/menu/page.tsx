@@ -11,7 +11,8 @@ import { num, slugify, type CategoryRow, type MenuItemRow } from "@/lib/admin/ty
 import { cn, formatINR } from "@shared/lib/format";
 import { PHOTO_URL, photoSrc, uploadPhoto } from "@/lib/admin/photos";
 import { apiGet, apiPost } from "@/lib/api";
-import { REFRESH_FAILED, revalidateStorefront } from "@/lib/storefront";
+import { revalidateStorefront } from "@/lib/storefront";
+import { useT } from "@/lib/i18n/I18nProvider";
 import { DietMark } from "@shared/components/ui/DietMark";
 
 
@@ -73,6 +74,7 @@ function toForm(item: MenuItemRow): ItemForm {
  */
 export default function MenuAdminPage() {
   const { isManager, isOwner } = useAdmin();
+  const t = useT();
   const [items, setItems] = useState<MenuItemRow[] | null>(null);
   /** This outlet's sold-out switches (branch_menu_overrides.is_available; null = follow the dish) */
   const [branchAvail, setBranchAvail] = useState<Map<string, boolean>>(new Map());
@@ -118,7 +120,7 @@ export default function MenuAdminPage() {
       (i) =>
         (catFilter === "all" || i.category_id === catFilter) &&
         (availFilter === "all" || (availFilter === "available" ? isAvailable(i) : !isAvailable(i))) &&
-        (!q || i.name.toLowerCase().includes(q) || i.tags.some((t) => t.includes(q)))
+        (!q || i.name.toLowerCase().includes(q) || i.tags.some((tag) => tag.includes(q)))
     );
     return cats.map((c) => ({ cat: c, items: filtered.filter((i) => i.category_id === c.id) })).filter((g) => g.items.length > 0);
   }, [items, cats, query, catFilter, availFilter, isAvailable]);
@@ -128,7 +130,7 @@ export default function MenuAdminPage() {
     try {
       // Sold out at THIS outlet (staff may do this too): api.set_item_availability_v2
       await apiPost("menu/availability", { itemId: item.id, available });
-      if (!(await revalidateStorefront(["menu"]))) setMessage({ tone: "error", text: REFRESH_FAILED });
+      if (!(await revalidateStorefront(["menu"]))) setMessage({ tone: "error", text: t("save.refreshFailed") });
     } catch (err) {
       setMessage({ tone: "error", text: errorText(err) });
       await load();
@@ -136,7 +138,7 @@ export default function MenuAdminPage() {
   }
 
   async function remove(item: MenuItemRow) {
-    if (!window.confirm(`Remove “${item.name}” from the menu? Past orders keep their record.`)) return;
+    if (!window.confirm(t("mn.confirmRemove", { name: item.name }))) return;
     try {
       await apiPost("menu/remove", { itemId: item.id });
     } catch (err) {
@@ -145,7 +147,7 @@ export default function MenuAdminPage() {
     setItems((list) => list?.filter((x) => x.id !== item.id) ?? null);
     setRemoved((list) => [{ id: item.id, name: item.name, category_id: item.category_id, deleted_at: new Date().toISOString() }, ...list]);
     const refreshed = await revalidateStorefront(["menu"]);
-    setMessage(refreshed ? { tone: "success", text: `“${item.name}” removed from the menu. You can restore it under “Removed dishes”.` } : { tone: "error", text: REFRESH_FAILED });
+    setMessage(refreshed ? { tone: "success", text: t("mn.removed", { name: item.name }) } : { tone: "error", text: t("save.refreshFailed") });
   }
 
   async function restore(item: { id: string; name: string }) {
@@ -157,7 +159,7 @@ export default function MenuAdminPage() {
     }
     await load();
     const refreshed = await revalidateStorefront(["menu"]);
-    setMessage(refreshed ? { tone: "success", text: `“${item.name}” is back on the menu, switched off. Turn it on when it's ready.` } : { tone: "error", text: REFRESH_FAILED });
+    setMessage(refreshed ? { tone: "success", text: t("mn.restored", { name: item.name }) } : { tone: "error", text: t("save.refreshFailed") });
   }
 
   async function upload(file: File) {
@@ -168,7 +170,7 @@ export default function MenuAdminPage() {
       const url = await uploadPhoto(editing.id || editing.name || "dish", file);
       setEditing((f) => (f ? { ...f, image_url: url } : f));
     } catch (err) {
-      setFormError(`Upload failed: ${errorText(err)}`);
+      setFormError(t("mn.uploadFailed", { error: errorText(err) }));
     } finally {
       setUploading(false);
     }
@@ -180,26 +182,26 @@ export default function MenuAdminPage() {
     setFormError(null);
     const f = editing;
     const name = f.name.trim();
-    if (name.length < 2) return setFormError("Enter the dish name.");
-    if (!f.category_id) return setFormError("Pick a category.");
+    if (name.length < 2) return setFormError(t("mn.errName"));
+    if (!f.category_id) return setFormError(t("mn.errCategory"));
     const id = f.isNew ? slugify(f.id || name, 70) : f.id;
-    if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(id)) return setFormError("The short ID must use lowercase letters, numbers and dashes.");
-    if (f.isNew && items.some((i) => i.id === id)) return setFormError("A dish with this ID already exists. Change the name or ID.");
-    if (f.isNew && removed.some((i) => i.id === id)) return setFormError("A removed dish uses this ID. Restore it under “Removed dishes”, or change the name or ID.");
+    if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(id)) return setFormError(t("mn.errId"));
+    if (f.isNew && items.some((i) => i.id === id)) return setFormError(t("mn.errIdTaken"));
+    if (f.isNew && removed.some((i) => i.id === id)) return setFormError(t("mn.errIdRemoved"));
     const variants = f.variants.map((v, idx) => ({ ...v, label: v.label.trim(), id: v.id || slugify(v.label, 38) || `option-${idx + 1}` }));
     for (const v of variants) {
-      if (!v.label) return setFormError("Every option needs a name (e.g. Chicken).");
-      if (!(Number(v.price) >= 0) || v.price === "") return setFormError(`Enter a price for “${v.label}”.`);
+      if (!v.label) return setFormError(t("mn.errOptionName"));
+      if (!(Number(v.price) >= 0) || v.price === "") return setFormError(t("mn.errOptionPrice", { label: v.label }));
     }
-    if (new Set(variants.map((v) => v.id)).size !== variants.length) return setFormError("Two options have the same name.");
+    if (new Set(variants.map((v) => v.id)).size !== variants.length) return setFormError(t("mn.errOptionSame"));
     const price = variants.length ? Math.min(...variants.map((v) => Number(v.price))) : Number(f.price);
-    if (!Number.isFinite(price) || price < 0 || price >= 100000) return setFormError("Enter a valid price.");
+    if (!Number.isFinite(price) || price < 0 || price >= 100000) return setFormError(t("mn.errPrice"));
     const image = f.image_url.trim();
     if (image.startsWith("/images/gallery/")) {
-      return setFormError("Gallery photos are for the gallery only. Upload a photo of this dish instead.");
+      return setFormError(t("mn.errGallery"));
     }
     if (image && !PHOTO_URL.test(image)) {
-      return setFormError("Upload the dish photo here (or paste the link of one uploaded before).");
+      return setFormError(t("mn.errPhoto"));
     }
 
     const original = f.isNew ? undefined : items.find((i) => i.id === id);
@@ -216,7 +218,7 @@ export default function MenuAdminPage() {
       is_spicy: f.is_spicy,
       is_new: f.is_new,
       image_url: image || null,
-      tags: f.tags.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean).slice(0, 12),
+      tags: f.tags.split(",").map((tag) => tag.trim().toLowerCase()).filter(Boolean).slice(0, 12),
     };
 
     setSaving(true);
@@ -242,7 +244,7 @@ export default function MenuAdminPage() {
       });
       setEditing(null);
       const [, refreshed] = await Promise.all([load(), revalidateStorefront(["menu"])]);
-      setMessage(refreshed ? { tone: "success", text: f.isNew ? `“${name}” added to the menu.` : `“${name}” saved.` } : { tone: "error", text: REFRESH_FAILED });
+      setMessage(refreshed ? { tone: "success", text: f.isNew ? t("mn.added", { name }) : t("mn.saved", { name }) } : { tone: "error", text: t("save.refreshFailed") });
     } catch (err) {
       setFormError(errorText(err));
       await load();
@@ -262,8 +264,8 @@ export default function MenuAdminPage() {
   return (
     <div>
       <PageHeader
-        title="Menu Items"
-        description={items ? `${total} dishes · ${soldOut} sold out. Switch a dish off when it runs out: the website updates instantly.` : undefined}
+        title={t("mn.title")}
+        description={items ? t("mn.description", { total, soldOut }) : undefined}
         actions={
           isOwner && (
             <button
@@ -291,7 +293,7 @@ export default function MenuAdminPage() {
               }}
               className="flex items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-on-brand shadow-card hover:bg-brand-hover"
             >
-              <Plus className="size-4" aria-hidden /> New dish
+              <Plus className="size-4" aria-hidden /> {t("mn.newDish")}
             </button>
           )
         }
@@ -300,42 +302,42 @@ export default function MenuAdminPage() {
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <div className="relative min-w-56 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-subtle" aria-hidden />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search dishes" aria-label="Search dishes" className={cn(inputClass, "pl-9")} />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("mn.search")} aria-label={t("mn.search")} className={cn(inputClass, "pl-9")} />
         </div>
-        <select value={catFilter} onChange={(e) => setCatFilter(e.target.value)} aria-label="Category" className={cn(inputClass, "w-auto max-w-64")}>
-          <option value="all">All categories</option>
+        <select value={catFilter} onChange={(e) => setCatFilter(e.target.value)} aria-label={t("mn.category")} className={cn(inputClass, "w-auto max-w-64")}>
+          <option value="all">{t("mn.allCategories")}</option>
           {cats.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
           ))}
         </select>
-        <select value={availFilter} onChange={(e) => setAvailFilter(e.target.value as typeof availFilter)} aria-label="Availability" className={cn(inputClass, "w-auto")}>
-          <option value="all">All dishes</option>
-          <option value="available">Available</option>
-          <option value="soldout">Sold out</option>
+        <select value={availFilter} onChange={(e) => setAvailFilter(e.target.value as typeof availFilter)} aria-label={t("mn.availability")} className={cn(inputClass, "w-auto")}>
+          <option value="all">{t("mn.allDishes")}</option>
+          <option value="available">{t("mn.available")}</option>
+          <option value="soldout">{t("no.soldOut")}</option>
         </select>
       </div>
 
       <div className="space-y-4">
         {message && <Notice tone={message.tone}>{message.text}</Notice>}
         {!isManager && (
-          <Notice tone="info">You can switch dishes on and off at this outlet when they run out. Only a manager can edit dishes, and only the owner can change prices.</Notice>
+          <Notice tone="info">{t("mn.staffNote")}</Notice>
         )}
-        {isManager && !isOwner && <Notice tone="info">Only the owner can add dishes, add or remove options, or change prices.</Notice>}
+        {isManager && !isOwner && <Notice tone="info">{t("mn.managerNote")}</Notice>}
 
         {!items ? (
-          <Loading label="Loading menu…" />
+          <Loading label={t("no.loadingMenu")} />
         ) : grouped.length === 0 ? (
-          <EmptyState icon={<UtensilsCrossed className="size-6" aria-hidden />} title={total ? "No dishes match" : "The menu is empty"}>
-            {total ? "Try another search or filter." : "Run the menu import SQL (provisioning/floresta/02_import_menu.sql) or add a dish."}
+          <EmptyState icon={<UtensilsCrossed className="size-6" aria-hidden />} title={total ? t("mn.noMatch") : t("mn.empty")}>
+            {total ? t("mn.tryAnother") : t("mn.emptyBody")}
           </EmptyState>
         ) : (
           grouped.map(({ cat, items: list }) => (
             <section key={cat.id} className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
               <h2 className="flex items-center justify-between border-b border-line bg-surface-2/60 px-4 py-2.5 text-sm font-bold text-ink">
                 <span>
-                  {cat.name} {!cat.is_active && <span className="ml-1 rounded bg-warning-soft px-1.5 py-0.5 text-[10px] text-warning-ink">Hidden category</span>}
+                  {cat.name} {!cat.is_active && <span className="ml-1 rounded bg-warning-soft px-1.5 py-0.5 text-[10px] text-warning-ink">{t("mn.hiddenCategory")}</span>}
                 </span>
                 <span className="text-xs font-medium text-ink-subtle">{list.length}</span>
               </h2>
@@ -356,22 +358,22 @@ export default function MenuAdminPage() {
                           <DietMark diet={item.diet} size="sm" />
                           {item.name}
                           {item.portion && <span className="text-xs font-normal text-ink-subtle">· {item.portion}</span>}
-                          {item.is_chefs_pick && <Star className="size-3.5 fill-honey-500 text-honey-500" aria-label="Chef's pick" />}
-                          {item.is_spicy && <Flame className="size-3.5 text-accent-text" aria-label="Spicy" />}
+                          {item.is_chefs_pick && <Star className="size-3.5 fill-honey-500 text-honey-500" aria-label={t("mn.chefsPick")} />}
+                          {item.is_spicy && <Flame className="size-3.5 text-accent-text" aria-label={t("mn.spicy")} />}
                         </p>
                         <p className="truncate text-xs text-ink-muted">
-                          {variants.length ? variants.map((v) => `${v.label} ${formatINR(num(v.price))}${v.is_available ? "" : " (off)"}`).join(" · ") : formatINR(num(item.price))}
+                          {variants.length ? variants.map((v) => `${v.label} ${formatINR(num(v.price))}${v.is_available ? "" : t("mn.off")}`).join(" · ") : formatINR(num(item.price))}
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
-                        <span className={cn("hidden text-[11px] font-semibold sm:inline", isAvailable(item) ? "text-success-ink" : "text-danger-ink")}>{isAvailable(item) ? "Available" : "Sold out"}</span>
-                        <Toggle checked={isAvailable(item)} onChange={(v) => void quickAvailable(item, v)} label={`${item.name} available`} />
+                        <span className={cn("hidden text-[11px] font-semibold sm:inline", isAvailable(item) ? "text-success-ink" : "text-danger-ink")}>{isAvailable(item) ? t("mn.available") : t("no.soldOut")}</span>
+                        <Toggle checked={isAvailable(item)} onChange={(v) => void quickAvailable(item, v)} label={t("mn.itemAvailable", { name: item.name })} />
                         {isManager && (
                           <>
-                            <button type="button" onClick={() => { setFormError(null); setEditing({ ...toForm(item), is_available: isAvailable(item) }); }} aria-label={`Edit ${item.name}`} className="rounded-lg p-2 text-ink-muted hover:bg-surface-2 hover:text-ink">
+                            <button type="button" onClick={() => { setFormError(null); setEditing({ ...toForm(item), is_available: isAvailable(item) }); }} aria-label={t("mn.edit", { name: item.name })} className="rounded-lg p-2 text-ink-muted hover:bg-surface-2 hover:text-ink">
                               <Pencil className="size-4" aria-hidden />
                             </button>
-                            <button type="button" onClick={() => void remove(item)} aria-label={`Remove ${item.name}`} className="rounded-lg p-2 text-danger-ink hover:bg-danger-soft">
+                            <button type="button" onClick={() => void remove(item)} aria-label={t("mn.remove", { name: item.name })} className="rounded-lg p-2 text-danger-ink hover:bg-danger-soft">
                               <Trash2 className="size-4" aria-hidden />
                             </button>
                           </>
@@ -387,7 +389,7 @@ export default function MenuAdminPage() {
 
         {isManager && removed.length > 0 && (
           <details className="rounded-2xl border border-line bg-surface p-4 shadow-card">
-            <summary className="cursor-pointer text-sm font-semibold text-ink-muted hover:text-ink">Removed dishes ({removed.length})</summary>
+            <summary className="cursor-pointer text-sm font-semibold text-ink-muted hover:text-ink">{t("mn.removedDishes", { n: removed.length })}</summary>
             <ul className="mt-3 divide-y divide-line">
               {removed.map((r) => (
                 <li key={r.id} className="flex items-center justify-between gap-3 py-2 text-sm">
@@ -395,7 +397,7 @@ export default function MenuAdminPage() {
                     {r.name} <span className="text-xs text-ink-subtle">· {cats.find((c) => c.id === r.category_id)?.name ?? r.category_id}</span>
                   </span>
                   <button type="button" onClick={() => void restore(r)} className="flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-brand-text hover:bg-brand-soft">
-                    <RotateCcw className="size-3.5" aria-hidden /> Restore
+                    <RotateCcw className="size-3.5" aria-hidden /> {t("mn.restore")}
                   </button>
                 </li>
               ))}
@@ -408,18 +410,18 @@ export default function MenuAdminPage() {
         {editing && (
           <form onSubmit={save} className="flex min-h-0 flex-col">
             <h2 id="dish-form-title" className="mb-4 pr-10 font-display text-xl font-semibold text-ink">
-              {editing.isNew ? "New dish" : `Edit ${editing.name}`}
+              {editing.isNew ? t("mn.newDish") : t("mn.edit", { name: editing.name })}
             </h2>
             <div className="-mx-1 grid min-h-0 grid-cols-1 gap-3 overflow-y-auto px-1 pb-1 sm:grid-cols-2">
-              <Field label="Dish name" htmlFor="d-name" className="sm:col-span-2">
+              <Field label={t("mn.fName")} htmlFor="d-name" className="sm:col-span-2">
                 <input id="d-name" value={editing.name} onChange={(e) => set("name", e.target.value)} maxLength={120} required className={inputClass} />
               </Field>
               {editing.isNew && (
-                <Field label="Short ID (optional)" htmlFor="d-id" hint="Created from the name if empty. Can't be changed later." className="sm:col-span-2">
+                <Field label={t("mn.fId")} htmlFor="d-id" hint={t("mn.fIdHint")} className="sm:col-span-2">
                   <input id="d-id" value={editing.id} onChange={(e) => set("id", e.target.value.toLowerCase())} placeholder={slugify(editing.name) || "chilli-chicken-dry"} className={cn(inputClass, "font-mono")} />
                 </Field>
               )}
-              <Field label="Category" htmlFor="d-cat">
+              <Field label={t("mn.category")} htmlFor="d-cat">
                 <select id="d-cat" value={editing.category_id} onChange={(e) => set("category_id", e.target.value)} required className={inputClass}>
                   {cats.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -428,22 +430,22 @@ export default function MenuAdminPage() {
                   ))}
                 </select>
               </Field>
-              <Field label="Diet (egg counts as non-veg)" htmlFor="d-diet">
+              <Field label={t("mn.fDiet")} htmlFor="d-diet">
                 <select id="d-diet" value={editing.diet} onChange={(e) => set("diet", e.target.value as ItemForm["diet"])} className={inputClass}>
-                  <option value="veg">Veg</option>
-                  <option value="nonveg">Non-veg</option>
+                  <option value="veg">{t("common.veg")}</option>
+                  <option value="nonveg">{t("common.nonveg")}</option>
                 </select>
               </Field>
-              <Field label="Description (optional)" htmlFor="d-desc" className="sm:col-span-2">
+              <Field label={t("mn.fDescription")} htmlFor="d-desc" className="sm:col-span-2">
                 <textarea id="d-desc" value={editing.description} onChange={(e) => set("description", e.target.value)} maxLength={400} rows={2} className={inputClass} />
               </Field>
-              <Field label="Portion (optional)" htmlFor="d-portion" hint="e.g. 8 pcs, 500 ml">
+              <Field label={t("mn.fPortion")} htmlFor="d-portion" hint={t("mn.fPortionHint")}>
                 <input id="d-portion" value={editing.portion} onChange={(e) => set("portion", e.target.value)} maxLength={40} className={inputClass} />
               </Field>
               <Field
-                label={editing.variants.length ? "Price (from the cheapest option)" : "Price (₹)"}
+                label={editing.variants.length ? t("mn.fPriceFrom") : t("mn.fPrice")}
                 htmlFor="d-price"
-                hint={isOwner ? undefined : "Only the owner can change prices."}
+                hint={isOwner ? undefined : t("mn.ownerPrices")}
               >
                 <input
                   id="d-price"
@@ -461,33 +463,33 @@ export default function MenuAdminPage() {
               {/* Variants */}
               <div className="rounded-xl border border-line p-3 sm:col-span-2">
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="text-xs font-semibold text-ink-muted">Options (e.g. Veg / Chicken / Prawn)</span>
+                  <span className="text-xs font-semibold text-ink-muted">{t("mn.options")}</span>
                   {isOwner && (
                     <button
                       type="button"
                       onClick={() => set("variants", [...editing.variants, { id: "", label: "", price: "", diet: "", is_available: true }])}
                       className="flex items-center gap-1 text-xs font-bold text-brand-text hover:underline"
                     >
-                      <Plus className="size-3.5" aria-hidden /> Add option
+                      <Plus className="size-3.5" aria-hidden /> {t("mn.addOption")}
                     </button>
                   )}
                 </div>
                 {editing.variants.length === 0 ? (
-                  <p className="text-xs text-ink-subtle">No options: the dish has one price.</p>
+                  <p className="text-xs text-ink-subtle">{t("mn.noOptions")}</p>
                 ) : (
                   <div className="space-y-2">
                     {editing.variants.map((v, i) => (
                       <div key={i} className="flex flex-wrap items-center gap-2">
-                        <input value={v.label} onChange={(e) => setVariant(i, { label: e.target.value })} placeholder="Chicken" aria-label="Option name" maxLength={40} className={cn(inputClass, "min-w-28 flex-1")} />
-                        <input type="number" min={0} step="1" value={v.price} onChange={(e) => setVariant(i, { price: e.target.value })} disabled={!isOwner} placeholder="₹" aria-label="Option price" className={cn(inputClass, "w-24")} />
-                        <select value={v.diet} onChange={(e) => setVariant(i, { diet: e.target.value as VariantForm["diet"] })} aria-label="Option diet" className={cn(inputClass, "w-32")}>
-                          <option value="">Same as dish</option>
-                          <option value="veg">Veg</option>
-                          <option value="nonveg">Non-veg</option>
+                        <input value={v.label} onChange={(e) => setVariant(i, { label: e.target.value })} placeholder="Chicken" aria-label={t("mn.optionName")} maxLength={40} className={cn(inputClass, "min-w-28 flex-1")} />
+                        <input type="number" min={0} step="1" value={v.price} onChange={(e) => setVariant(i, { price: e.target.value })} disabled={!isOwner} placeholder="₹" aria-label={t("mn.optionPrice")} className={cn(inputClass, "w-24")} />
+                        <select value={v.diet} onChange={(e) => setVariant(i, { diet: e.target.value as VariantForm["diet"] })} aria-label={t("mn.optionDiet")} className={cn(inputClass, "w-32")}>
+                          <option value="">{t("mn.sameAsDish")}</option>
+                          <option value="veg">{t("common.veg")}</option>
+                          <option value="nonveg">{t("common.nonveg")}</option>
                         </select>
-                        <Toggle size="sm" checked={v.is_available} onChange={(on) => setVariant(i, { is_available: on })} label={`${v.label || "Option"} available`} />
+                        <Toggle size="sm" checked={v.is_available} onChange={(on) => setVariant(i, { is_available: on })} label={t("mn.itemAvailable", { name: v.label || t("mn.option") })} />
                         {isOwner && (
-                          <button type="button" onClick={() => set("variants", editing.variants.filter((_, j) => j !== i))} aria-label="Remove option" className="rounded-lg p-1.5 text-danger-ink hover:bg-danger-soft">
+                          <button type="button" onClick={() => set("variants", editing.variants.filter((_, j) => j !== i))} aria-label={t("mn.removeOption")} className="rounded-lg p-1.5 text-danger-ink hover:bg-danger-soft">
                             <X className="size-4" aria-hidden />
                           </button>
                         )}
@@ -499,7 +501,7 @@ export default function MenuAdminPage() {
 
               {/* Photo */}
               <div className="rounded-xl border border-line p-3 sm:col-span-2">
-                <span className="mb-2 block text-xs font-semibold text-ink-muted">Photo (optional, dishes without a photo show no image)</span>
+                <span className="mb-2 block text-xs font-semibold text-ink-muted">{t("mn.photo")}</span>
                 <div className="flex items-center gap-3">
                   {editing.image_url ? (
                     <img src={photoSrc(editing.image_url)} alt="" className="size-16 rounded-xl object-cover" />
@@ -510,11 +512,11 @@ export default function MenuAdminPage() {
                   )}
                   <div className="flex flex-wrap gap-2">
                     <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading} className="flex items-center gap-1.5 rounded-xl border border-line-strong px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-2 disabled:opacity-60">
-                      {uploading ? <Spinner /> : <ImagePlus className="size-3.5" aria-hidden />} {editing.image_url ? "Replace photo" : "Upload photo"}
+                      {uploading ? <Spinner /> : <ImagePlus className="size-3.5" aria-hidden />} {editing.image_url ? t("mn.replacePhoto") : t("mn.uploadPhoto")}
                     </button>
                     {editing.image_url && (
                       <button type="button" onClick={() => set("image_url", "")} className="rounded-xl px-3 py-1.5 text-xs font-semibold text-danger-ink hover:bg-danger-soft">
-                        Remove
+                        {t("common.remove")}
                       </button>
                     )}
                   </div>
@@ -530,26 +532,26 @@ export default function MenuAdminPage() {
                     }}
                   />
                 </div>
-                <input value={editing.image_url} onChange={(e) => set("image_url", e.target.value)} placeholder="Link of an uploaded photo" aria-label="Photo URL" className={cn(inputClass, "mt-2 font-mono text-xs")} />
+                <input value={editing.image_url} onChange={(e) => set("image_url", e.target.value)} placeholder={t("mn.photoLink")} aria-label={t("mn.photoUrl")} className={cn(inputClass, "mt-2 font-mono text-xs")} />
               </div>
 
-              <Field label="Tags (comma separated, optional)" htmlFor="d-tags" className="sm:col-span-2">
+              <Field label={t("mn.fTags")} htmlFor="d-tags" className="sm:col-span-2">
                 <input id="d-tags" value={editing.tags} onChange={(e) => set("tags", e.target.value)} placeholder="boneless, gravy" className={inputClass} />
               </Field>
 
               <div className="grid grid-cols-2 gap-2 sm:col-span-2 sm:grid-cols-3">
                 {(
                   [
-                    ["is_available", "Available"],
-                    ["is_chefs_pick", "Chef's pick"],
-                    ["is_bestseller", "Bestseller"],
-                    ["is_spicy", "Spicy"],
-                    ["is_new", "New"],
+                    ["is_available", "mn.available"],
+                    ["is_chefs_pick", "mn.chefsPick"],
+                    ["is_bestseller", "mn.bestseller"],
+                    ["is_spicy", "mn.spicy"],
+                    ["is_new", "mn.new"],
                   ] as const
                 ).map(([k, label]) => (
                   <label key={k} className="flex items-center justify-between gap-2 rounded-xl border border-line px-3 py-2 text-sm text-ink">
-                    {label}
-                    <Toggle size="sm" checked={editing[k]} onChange={(v) => set(k, v)} label={label} />
+                    {t(label)}
+                    <Toggle size="sm" checked={editing[k]} onChange={(v) => set(k, v)} label={t(label)} />
                   </label>
                 ))}
               </div>
@@ -561,10 +563,10 @@ export default function MenuAdminPage() {
             )}
             <div className="mt-4 flex justify-end gap-2 border-t border-line pt-4">
               <button type="button" onClick={() => setEditing(null)} className="rounded-xl px-4 py-2.5 text-sm font-semibold text-ink-muted hover:bg-surface-2">
-                Cancel
+                {t("common.cancel")}
               </button>
               <button type="submit" disabled={saving || uploading} className="flex items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-on-brand shadow-card hover:bg-brand-hover disabled:opacity-60">
-                {saving && <Spinner />} {editing.isNew ? "Add dish" : "Save dish"}
+                {saving && <Spinner />} {editing.isNew ? t("mn.addDish") : t("mn.saveDish")}
               </button>
             </div>
           </form>

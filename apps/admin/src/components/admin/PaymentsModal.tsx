@@ -8,7 +8,9 @@ import { Loading, Notice, Spinner, errorText, inputClass, useLoader } from "@/co
 import { Modal } from "@shared/components/ui/Modal";
 import { cn, formatINR } from "@shared/lib/format";
 import { apiGet, apiPost } from "@/lib/api";
-import { PAYMENT_MODE_LABEL, fmtDateTime, paymentProgress, type OrderRow } from "@/lib/admin/types";
+import { fmtDateTime, paymentProgress, type OrderRow } from "@/lib/admin/types";
+import { useT } from "@/lib/i18n/I18nProvider";
+import { customerLabel, paymentModeLabel } from "@/lib/i18n/labels";
 
 /**
  * Payments of one order (migration 0023): what has been received, what is due, every
@@ -39,6 +41,7 @@ export function PaymentsModal({ order, onClose, onChanged }: { order: OrderRow |
 
 function Payments({ order, onChanged }: { order: OrderRow; onChanged: () => void }) {
   const { isManager } = useAdmin();
+  const t = useT();
   const [rows, setRows] = useState<PaymentRow[] | null>(null);
   const [paidNow, setPaidNow] = useState(() => paymentProgress(order).paid);
   const total = paymentProgress(order).total;
@@ -67,8 +70,8 @@ function Payments({ order, onChanged }: { order: OrderRow; onChanged: () => void
   const record = async (e: FormEvent) => {
     e.preventDefault();
     const n = Number(amount);
-    if (!/^\d+(\.\d{1,2})?$/.test(amount.trim()) || !(n > 0)) return setError("Enter the amount received.");
-    if (n > due) return setError(`Only ${formatINR(due)} is due.`);
+    if (!/^\d+(\.\d{1,2})?$/.test(amount.trim()) || !(n > 0)) return setError(t("orders.enterAmount"));
+    if (n > due) return setError(t("orders.onlyDue", { amount: formatINR(due) }));
     setBusy(true);
     setError(null);
     try {
@@ -93,7 +96,7 @@ function Payments({ order, onChanged }: { order: OrderRow; onChanged: () => void
   };
 
   const voidPayment = async (p: PaymentRow) => {
-    const reason = window.prompt(`Void the payment of ${formatINR(Number(p.amount))}? Give a reason (kept in the record):`);
+    const reason = window.prompt(t("pay.voidPrompt", { amount: formatINR(Number(p.amount)) }));
     if (!reason || reason.trim().length < 2) return;
     setBusy(true);
     setError(null);
@@ -114,45 +117,45 @@ function Payments({ order, onChanged }: { order: OrderRow; onChanged: () => void
     <div className="space-y-4">
       <div>
         <h2 id="payments-title" className="font-display text-lg font-semibold text-ink">
-          Payments · {order.order_ref}
+          {t("pay.title", { ref: order.order_ref })}
         </h2>
-        <p className="text-sm text-ink-muted">{order.customer_name?.trim() || "No name"}</p>
+        <p className="text-sm text-ink-muted">{customerLabel(t, order)}</p>
       </div>
       <OrderHoldNotice hold={hold} />
 
       <dl className="grid grid-cols-3 gap-2 text-center">
         {(
           [
-            ["Total", total, "text-ink"],
-            ["Received", legacyPaid ? total : paidNow, "text-success-ink"],
-            ["Due", legacyPaid ? 0 : due, due > 0 && !legacyPaid ? "text-warning-ink" : "text-ink-muted"],
+            ["pay.total", total, "text-ink"],
+            ["pay.received", legacyPaid ? total : paidNow, "text-success-ink"],
+            ["pay.due", legacyPaid ? 0 : due, due > 0 && !legacyPaid ? "text-warning-ink" : "text-ink-muted"],
           ] as const
         ).map(([k, v, tone]) => (
           <div key={k} className="rounded-xl bg-surface-2 px-2 py-2.5">
-            <dt className="text-[11px] font-semibold text-ink-subtle">{k}</dt>
+            <dt className="text-[11px] font-semibold text-ink-subtle">{t(k)}</dt>
             <dd className={cn("text-base font-extrabold tabular-nums", tone)}>{formatINR(v)}</dd>
           </div>
         ))}
       </dl>
 
       {!rows ? (
-        <Loading label="Loading payments…" />
+        <Loading label={t("pay.loading")} />
       ) : rows.length === 0 ? (
-        <p className="text-sm text-ink-subtle">{legacyPaid ? "Marked paid in full (no separate amounts recorded)." : "No payment recorded yet."}</p>
+        <p className="text-sm text-ink-subtle">{legacyPaid ? t("pay.legacyPaid") : t("pay.none")}</p>
       ) : (
         <ul className="divide-y divide-line rounded-xl border border-line text-sm">
           {rows.map((p) => (
             <li key={p.id} className={cn("flex items-start justify-between gap-3 px-3 py-2", p.voided_at && "opacity-60")}>
               <div className="min-w-0">
                 <p className={cn("font-semibold tabular-nums text-ink", p.voided_at && "line-through")}>
-                  {formatINR(Number(p.amount))} <span className="font-normal text-ink-muted">· {PAYMENT_MODE_LABEL[p.method]}</span>
+                  {formatINR(Number(p.amount))} <span className="font-normal text-ink-muted">· {paymentModeLabel(t, p.method)}</span>
                 </p>
                 <p className="text-xs text-ink-subtle">
                   {fmtDateTime(p.created_at)}
                   {p.recorded_by_name ? ` · ${p.recorded_by_name}` : ""}
                   {p.note ? ` · ${p.note}` : ""}
                 </p>
-                {p.voided_at && <p className="text-xs text-danger-ink">Voided: {p.void_reason}</p>}
+                {p.voided_at && <p className="text-xs text-danger-ink">{t("pay.voided", { reason: p.void_reason ?? "" })}</p>}
               </div>
               {isManager && !p.voided_at && (
                 <button
@@ -161,7 +164,7 @@ function Payments({ order, onChanged }: { order: OrderRow; onChanged: () => void
                   onClick={() => void voidPayment(p)}
                   className="flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-ink-muted hover:bg-surface-2 hover:text-ink disabled:opacity-50"
                 >
-                  <Undo2 className="size-3.5" aria-hidden /> Void
+                  <Undo2 className="size-3.5" aria-hidden /> {t("pay.void")}
                 </button>
               )}
             </li>
@@ -171,34 +174,34 @@ function Payments({ order, onChanged }: { order: OrderRow; onChanged: () => void
 
       {!closed && !legacyPaid && due > 0 && (
         <form onSubmit={record} className="space-y-2 rounded-xl border border-line p-3">
-          <p className="text-sm font-bold text-ink">Record a payment</p>
+          <p className="text-sm font-bold text-ink">{t("pay.recordTitle")}</p>
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label htmlFor="pay-amount" className="mb-1 block text-xs font-semibold text-ink-muted">
-                Amount (₹)
+                {t("pay.amount")}
               </label>
               <input id="pay-amount" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" className={inputClass} />
             </div>
             <div>
               <label htmlFor="pay-method" className="mb-1 block text-xs font-semibold text-ink-muted">
-                Paid by
+                {t("no.paidBy")}
               </label>
               <select id="pay-method" value={method} onChange={(e) => setMethod(e.target.value as typeof method)} className={inputClass}>
-                <option value="cash">Cash</option>
-                <option value="upi">UPI</option>
-                <option value="card">Card</option>
-                <option value="online">Bank</option>
+                <option value="cash">{t("payMode.cash")}</option>
+                <option value="upi">{t("payMode.upi")}</option>
+                <option value="card">{t("payMode.card")}</option>
+                <option value="online">{t("payMode.online")}</option>
               </select>
             </div>
           </div>
-          <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="Note (optional), e.g. advance for the room" aria-label="Payment note" className={inputClass} />
+          <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder={t("pay.notePlaceholder")} aria-label={t("pay.noteLabel")} className={inputClass} />
           <button
             type="submit"
             disabled={busy || !hold.ready}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-on-brand shadow-card transition hover:bg-brand-hover disabled:opacity-50"
           >
             {busy ? <Spinner className="size-4" /> : <Check className="size-4" aria-hidden />}
-            Record {Number(amount) > 0 ? formatINR(Number(amount)) : "payment"}
+            {Number(amount) > 0 ? t("pay.record", { amount: formatINR(Number(amount)) }) : t("pay.recordPayment")}
           </button>
         </form>
       )}

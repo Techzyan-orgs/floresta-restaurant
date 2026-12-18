@@ -43,10 +43,8 @@ import {
 } from "@/components/admin/ui";
 import {
   PAYMENT_MODE_LABEL,
-  customerLabel,
   orderTypeLabel,
   paymentProgress,
-  STATUS_ACTION,
   STATUS_LABEL,
   STATUS_TONE,
   fmtDateTime,
@@ -54,7 +52,6 @@ import {
   fmtTime,
   istDateKey,
   num,
-  timeAgo,
   type OrderRow,
 } from "@/lib/admin/types";
 import { cn, formatINR } from "@shared/lib/format";
@@ -62,7 +59,7 @@ import { apiGet, apiPost } from "@/lib/api";
 import { DietMark } from "@shared/components/ui/DietMark";
 import { downloadCsv, toCsv } from "@/lib/admin/csv";
 import { WhatsAppIcon } from "@shared/components/ui/WhatsAppIcon";
-import { NewOrderModal, canEditOrder } from "@/components/admin/NewOrderModal";
+import { NewOrderModal, canEditOrder, editTarget } from "@/components/admin/NewOrderModal";
 import { CustomOrderModal } from "@/components/admin/CustomOrderModal";
 import { PaymentsModal } from "@/components/admin/PaymentsModal";
 import { PaymentQrModal, canShowPaymentQr } from "@/components/admin/PaymentQrModal";
@@ -80,6 +77,9 @@ import {
   type CustomRange,
   type RangePreset,
 } from "@/lib/admin/dateRange";
+import { useT } from "@/lib/i18n/I18nProvider";
+import * as L from "@/lib/i18n/labels";
+import type { MessageKey } from "@/lib/i18n/translate";
 
 /** A fresh key per "Mark paid" press (the button is disabled while it runs) */
 const newPayKey = () => `pay_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
@@ -89,11 +89,11 @@ const NO_PHONE = "0000000000";
 
 type Tab = "active" | "completed" | "cancelled" | "all";
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: "active", label: "Active" },
-  { id: "completed", label: "Completed" },
-  { id: "cancelled", label: "Cancelled" },
-  { id: "all", label: "All" },
+const TABS: { id: Tab; label: MessageKey }[] = [
+  { id: "active", label: "orders.tabActive" },
+  { id: "completed", label: "orders.tabCompleted" },
+  { id: "cancelled", label: "orders.tabCancelled" },
+  { id: "all", label: "orders.tabAll" },
 ];
 
 const RANGES: RangePreset[] = [
@@ -140,6 +140,7 @@ const itemsSummary = (o: OrderRow) =>
 /** Live orders console (Spicy Garden /admin/orders): realtime list, status workflow, payments. */
 export default function OrdersPage() {
   const { workflow, orderVersion, isManager, refreshCounts, billing } = useAdmin();
+  const t = useT();
   const [truncated, setTruncated] = useState(false);
   const [tab, setTab] = useState<Tab>("active");
   const [range, setRange] = useState<RangePreset>("today");
@@ -209,8 +210,8 @@ export default function OrdersPage() {
   const holdLabel = (o: OrderRow) => {
     const h = holds[o.id];
     if (!h || new Date(h.expires_at).getTime() < now) return null;
-    const what = h.purpose === "payment" ? "payment" : h.purpose === "bill" ? "bill" : h.purpose === "credit_note" ? "credit note" : "update";
-    return `${h.held_by_name ?? "Someone"} · ${what}`;
+    const what = t(h.purpose === "payment" ? "orders.holdPayment" : h.purpose === "bill" ? "orders.holdBill" : h.purpose === "credit_note" ? "orders.holdCredit" : "orders.holdUpdate");
+    return `${h.held_by_name ?? t("orders.someone")} · ${what}`;
   };
   // A change refused because someone else holds or changed the order: show the latest
   const refreshIfClash = (err: unknown) => {
@@ -235,6 +236,13 @@ export default function OrdersPage() {
   }, [tab, rangeError, fromIso, toIso, billing.holds, loadHolds]);
 
   useLoader(load, orderVersion);
+
+  // An open "Edit order" follows the latest copy of the order in the list, so a status
+  // change or payment by someone else meanwhile doesn't make the save fail (ORDER_CHANGED)
+  const editing = useMemo(
+    () => (editFor ? editTarget(editFor, orders?.find((x) => x.id === editFor.id)) : null),
+    [editFor, orders],
+  );
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -326,15 +334,13 @@ export default function OrdersPage() {
 
   // Kitchen ticket: items and notes only (menu orders; custom bills have nothing to cook)
   function kot(order: OrderRow) {
-    if (!printKot(order)) setError("Your browser blocked the kitchen ticket window. Allow pop-ups for this site, then try again.");
+    if (!printKot(order)) setError(t("orders.popupKot"));
   }
   const showKot = (o: OrderRow) => o.status !== "cancelled" && o.order_type !== "custom" && (o.order_items?.length ?? 0) > 0;
 
   function print(order: OrderRow) {
     if (!printBill(order, billing.supplierGstin))
-      setError(
-        "Your browser blocked the bill window. Allow pop-ups for this site, then try again.",
-      );
+      setError(t("orders.popupBill"));
   }
 
   async function setStatus(
@@ -344,9 +350,7 @@ export default function OrdersPage() {
   ) {
     if (
       status === "cancelled" &&
-      !window.confirm(
-        `Cancel order ${order.order_ref}? The customer should be informed.`,
-      )
+      !window.confirm(t("orders.confirmCancel", { ref: order.order_ref }))
     )
       return;
     if (
@@ -388,7 +392,7 @@ export default function OrdersPage() {
     setError(null);
     try {
       const r = await apiPost<{ invoice_no: string }>("orders/invoice", { orderId: order.id });
-      setIssued(`Tax invoice ${r.invoice_no} issued for order ${order.order_ref}. Print the bill to hand it over.`);
+      setIssued(t("orders.invoiceIssued", { no: r.invoice_no, ref: order.order_ref }));
       await load();
     } catch (err) {
       setError(errorText(err));
@@ -435,8 +439,8 @@ export default function OrdersPage() {
     const amount = Number(payAmount);
     if (billing.ready) {
       if (!/^\d+(\.\d{1,2})?$/.test(payAmount.trim()) || !(amount > 0))
-        return setPayError("Enter the amount received.");
-      if (amount > due) return setPayError(`Only ${formatINR(due)} is due.`);
+        return setPayError(t("orders.enterAmount"));
+      if (amount > due) return setPayError(t("orders.onlyDue", { amount: formatINR(due) }));
     }
     const full = !billing.ready || amount >= due;
     const method = payMode;
@@ -473,7 +477,7 @@ export default function OrdersPage() {
   ) {
     if (
       payment === "refunded" &&
-      !window.confirm(`Mark order ${order.order_ref} as refunded?`)
+      !window.confirm(t("orders.confirmRefund", { ref: order.order_ref }))
     )
       return;
     if (payment === "paid") return askPaid(order);
@@ -499,8 +503,8 @@ export default function OrdersPage() {
   return (
     <div>
       <PageHeader
-        title="Orders"
-        description="New orders appear here instantly. Accept them quickly: customers see their order as placed."
+        title={t("orders.title")}
+        description={t("orders.description")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -508,7 +512,7 @@ export default function OrdersPage() {
               onClick={() => void load()}
               className="flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink-muted hover:text-ink"
             >
-              <RefreshCw className="size-3.5" aria-hidden /> Refresh
+              <RefreshCw className="size-3.5" aria-hidden /> {t("common.refresh")}
             </button>
             {isManager && (
               <button
@@ -516,7 +520,7 @@ export default function OrdersPage() {
                 onClick={() => setDayCloseOpen(true)}
                 className="flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink-muted hover:text-ink"
               >
-                <CalendarCheck2 className="size-3.5" aria-hidden /> Day close
+                <CalendarCheck2 className="size-3.5" aria-hidden /> {t("orders.dayClose")}
               </button>
             )}
             {isManager && billing.gstDocs && (
@@ -525,7 +529,7 @@ export default function OrdersPage() {
                 onClick={() => setGstr1Open(true)}
                 className="flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink-muted hover:text-ink"
               >
-                <FileText className="size-3.5" aria-hidden /> GST summary
+                <FileText className="size-3.5" aria-hidden /> {t("orders.gstSummary")}
               </button>
             )}
             {billing.ready && (isManager || billing.customForStaff) && (
@@ -537,7 +541,7 @@ export default function OrdersPage() {
                 }}
                 className="flex items-center gap-1.5 rounded-xl border border-line-strong bg-surface px-3.5 py-2 text-xs font-bold text-ink transition hover:bg-surface-2"
               >
-                <ClipboardList className="size-4" aria-hidden /> Custom order
+                <ClipboardList className="size-4" aria-hidden /> {t("orders.customOrder")}
               </button>
             )}
             <button
@@ -548,7 +552,7 @@ export default function OrdersPage() {
               }}
               className="flex items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-bold text-on-brand shadow-card transition hover:bg-brand-hover"
             >
-              <Plus className="size-4" aria-hidden /> New order
+              <Plus className="size-4" aria-hidden /> {t("orders.newOrder")}
             </button>
           </div>
         }
@@ -556,13 +560,14 @@ export default function OrdersPage() {
 
       <NewOrderModal
         open={newOpen || !!editFor}
-        edit={editFor}
+        edit={editing}
+        onOrderChanged={() => void load()}
         onClose={() => {
           setNewOpen(false);
           setEditFor(null);
         }}
         onCreated={(ref, edited) => {
-          if (edited) setIssued(`Order ${ref} updated. Print the bill again if you had printed it.`);
+          if (edited) setIssued(t("orders.updated", { ref }));
           else setCreated(ref);
           void load();
         }}
@@ -582,7 +587,7 @@ export default function OrdersPage() {
         order={billFor}
         onClose={() => setBillFor(null)}
         onIssued={(no, o) => {
-          setIssued(`Invoice ${no} issued for order ${o.order_ref}. Print the bill to hand it over.`);
+          setIssued(t("orders.invoiceIssuedShort", { no, ref: o.order_ref }));
           void load();
         }}
       />
@@ -608,15 +613,14 @@ export default function OrdersPage() {
                 id="unpaid-check-title"
                 className="font-display text-lg font-semibold text-ink"
               >
-                Order {unpaidCheck.order_ref} is still unpaid
+                {t("orders.unpaidTitle", { ref: unpaidCheck.order_ref })}
               </h2>
               <p className="mt-1 text-sm text-ink-muted">
-                {customerLabel(unpaidCheck)} ·{" "}
+                {L.customerLabel(t, unpaidCheck)} ·{" "}
                 {paymentProgress(unpaidCheck).partial
-                  ? `${formatINR(paymentProgress(unpaidCheck).due)} of ${formatINR(num(unpaidCheck.total))} still due`
+                  ? t("orders.stillDue", { due: formatINR(paymentProgress(unpaidCheck).due), total: formatINR(num(unpaidCheck.total)) })
                   : formatINR(num(unpaidCheck.total))}{" "}
-                · {PAYMENT_MODE_LABEL[unpaidCheck.payment_mode]}. Has the customer
-                paid?
+                · {L.paymentModeLabel(t, unpaidCheck.payment_mode)}. {t("orders.hasPaid")}
               </p>
             </div>
             <div className="flex flex-col gap-2 sm:flex-row-reverse">
@@ -629,7 +633,7 @@ export default function OrdersPage() {
                 }}
                 className="rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-on-brand shadow-card transition hover:bg-brand-hover"
               >
-                Paid: mark paid &amp; complete
+                {t("orders.paidComplete")}
               </button>
               <button
                 type="button"
@@ -640,7 +644,7 @@ export default function OrdersPage() {
                 }}
                 className="rounded-xl border border-danger/40 px-4 py-2.5 text-sm font-bold text-danger-ink transition hover:bg-danger-soft"
               >
-                Not paid: complete as unpaid
+                {t("orders.notPaidComplete")}
               </button>
               <button
                 type="button"
@@ -666,21 +670,21 @@ export default function OrdersPage() {
                 id="pay-mode-title"
                 className="font-display text-lg font-semibold text-ink"
               >
-                Payment for {payPrompt.order.order_ref}
+                {t("orders.paymentFor", { ref: payPrompt.order.order_ref })}
               </h2>
               <p className="mt-1 text-sm text-ink-muted">
-                {customerLabel(payPrompt.order)} · Total{" "}
+                {L.customerLabel(t, payPrompt.order)} · {t("orders.total")}{" "}
                 {formatINR(num(payPrompt.order.total))}
                 {paymentProgress(payPrompt.order).paid > 0 &&
-                  ` · ${formatINR(paymentProgress(payPrompt.order).paid)} already received`}
-                {" "}· <strong>{formatINR(paymentProgress(payPrompt.order).due)} due</strong>
+                  t("orders.alreadyReceived", { amount: formatINR(paymentProgress(payPrompt.order).paid) })}
+                {" "}· <strong>{t("orders.dueStrong", { amount: formatINR(paymentProgress(payPrompt.order).due) })}</strong>
               </p>
             </div>
             <OrderHoldNotice hold={payHold} />
             {billing.ready && (
               <div>
                 <label htmlFor="pay-prompt-amount" className="mb-1 block text-xs font-semibold text-ink-muted">
-                  How much was paid? (₹)
+                  {t("orders.howMuch")}
                 </label>
                 <input
                   id="pay-prompt-amount"
@@ -694,16 +698,16 @@ export default function OrdersPage() {
                 />
                 <p className="mt-1 text-xs text-ink-subtle">
                   {Number(payAmount) > 0 && Number(payAmount) < paymentProgress(payPrompt.order).due
-                    ? `Part payment: ${formatINR(Math.round((paymentProgress(payPrompt.order).due - Number(payAmount)) * 100) / 100)} will still be due.`
-                    : "The full amount due. Enter less for a part payment."}
+                    ? t("orders.partWillBeDue", { amount: formatINR(Math.round((paymentProgress(payPrompt.order).due - Number(payAmount)) * 100) / 100) })
+                    : t("orders.fullDue")}
                 </p>
               </div>
             )}
-            <p className="text-xs font-semibold text-ink-muted">Paid by</p>
+            <p className="text-xs font-semibold text-ink-muted">{t("orders.paidBy")}</p>
             <div
               className="grid grid-cols-2 gap-2 sm:grid-cols-4"
               role="radiogroup"
-              aria-label="Mode of payment"
+              aria-label={t("orders.modeLabel")}
             >
               {(["cash", "upi", "card", "online"] as const).map((m) => (
                 <button
@@ -719,7 +723,7 @@ export default function OrdersPage() {
                       : "border border-line bg-surface text-ink-muted hover:text-ink",
                   )}
                 >
-                  {PAYMENT_MODE_LABEL[m]}
+                  {L.paymentModeLabel(t, m)}
                 </button>
               ))}
             </div>
@@ -732,9 +736,9 @@ export default function OrdersPage() {
                 className="rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-on-brand shadow-card transition hover:bg-brand-hover"
               >
                 {billing.ready && Number(payAmount) > 0
-                  ? `Record ${formatINR(Number(payAmount))}`
-                  : "Mark paid"}
-                {payPrompt.complete ? " & complete" : ""} · {PAYMENT_MODE_LABEL[payMode]}
+                  ? t("orders.record", { amount: formatINR(Number(payAmount)) })
+                  : t("orders.markPaid")}
+                {payPrompt.complete ? t("orders.andComplete") : ""} · {L.paymentModeLabel(t, payMode)}
               </button>
               <button
                 type="button"
@@ -750,7 +754,7 @@ export default function OrdersPage() {
       {created && (
         <div className="mb-4">
           <Notice tone="success" onClose={() => setCreated(null)}>
-            Order {created} created. It is in the list below.
+            {t("orders.created", { ref: created })}
           </Notice>
         </div>
       )}
@@ -766,23 +770,23 @@ export default function OrdersPage() {
         <div
           className="flex flex-wrap gap-1.5"
           role="tablist"
-          aria-label="Order status"
+          aria-label={t("orders.tabsLabel")}
         >
-          {TABS.map((t) => (
+          {TABS.map((tb) => (
             <button
-              key={t.id}
+              key={tb.id}
               type="button"
               role="tab"
-              aria-selected={tab === t.id}
-              onClick={() => setTab(t.id)}
+              aria-selected={tab === tb.id}
+              onClick={() => setTab(tb.id)}
               className={cn(
                 "rounded-xl px-3.5 py-2 text-xs font-bold transition",
-                tab === t.id
+                tab === tb.id
                   ? "bg-brand text-on-brand shadow-card"
                   : "border border-line bg-surface text-ink-muted hover:text-ink",
               )}
             >
-              {t.label}
+              {t(tb.label)}
             </button>
           ))}
         </div>
@@ -804,20 +808,20 @@ export default function OrdersPage() {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Order no., name or phone"
-              aria-label="Search orders"
+              placeholder={t("orders.searchPlaceholder")}
+              aria-label={t("orders.searchLabel")}
               className={cn(inputClass, "w-60 pl-9")}
             />
           </div>
           <div
             className="inline-flex rounded-xl border border-line bg-surface-2 p-1"
             role="radiogroup"
-            aria-label="Layout"
+            aria-label={t("orders.layout")}
           >
             {(
               [
-                ["cards", "Cards", LayoutGrid],
-                ["table", "Table", Table2],
+                ["cards", "orders.cards", LayoutGrid],
+                ["table", "orders.table", Table2],
               ] as const
             ).map(([v, label, Icon]) => (
               <button
@@ -833,7 +837,7 @@ export default function OrdersPage() {
                     : "text-ink-muted hover:text-ink",
                 )}
               >
-                <Icon className="size-3.5" aria-hidden /> {label}
+                <Icon className="size-3.5" aria-hidden /> {t(label)}
               </button>
             ))}
           </div>
@@ -843,7 +847,7 @@ export default function OrdersPage() {
               onClick={exportCsv}
               className="flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink-muted hover:text-ink"
             >
-              <Download className="size-3.5" aria-hidden /> Export CSV
+              <Download className="size-3.5" aria-hidden /> {t("orders.exportCsv")}
             </button>
           )}
         </div>
@@ -859,32 +863,30 @@ export default function OrdersPage() {
       {truncated && (
         <div className="mb-4">
           <Notice tone="info">
-            Showing the newest 5,000 orders. Pick a shorter date range or a
-            status to see older ones.
+            {t("orders.truncated")}
           </Notice>
         </div>
       )}
       {!isManager && tab !== "active" && (
         <div className="mb-4">
           <Notice tone="info">
-            Staff see this outlet&apos;s orders from the last 48 hours and every
-            unfinished order. Ask a manager for older orders.
+            {t("orders.staffWindow")}
           </Notice>
         </div>
       )}
 
       {tab !== "active" && rangeError ? (
-        <Notice tone="info">{rangeError}</Notice>
+        <Notice tone="info">{L.rangeErrorText(t, rangeError)}</Notice>
       ) : !visible ? (
-        <Loading label="Loading orders…" />
+        <Loading label={t("orders.loading")} />
       ) : visible.length === 0 ? (
         <EmptyState
           icon={<ChefHat className="size-6" aria-hidden />}
-          title={tab === "active" ? "No active orders" : "No orders here"}
+          title={tab === "active" ? t("orders.noActive") : t("orders.noneHere")}
         >
           {tab === "active"
-            ? "Keep this page open. New orders appear with a chime (turn Sound Alerts on)."
-            : "Try another tab or date range."}
+            ? t("orders.noActiveHint")
+            : t("orders.noneHint")}
         </EmptyState>
       ) : view === "table" ? (
         <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-card">
@@ -892,31 +894,31 @@ export default function OrdersPage() {
             <thead className="bg-surface-2 text-xs font-semibold text-ink-muted">
               <tr>
                 <th scope="col" className="px-3 py-2.5">
-                  Order
+                  {t("orders.colOrder")}
                 </th>
                 <th scope="col" className="px-3 py-2.5">
-                  Placed
+                  {t("orders.colPlaced")}
                 </th>
                 <th scope="col" className="px-3 py-2.5">
-                  Customer
+                  {t("orders.colCustomer")}
                 </th>
                 <th scope="col" className="px-3 py-2.5">
-                  Type
+                  {t("orders.colType")}
                 </th>
                 <th scope="col" className="px-3 py-2.5">
-                  Items
+                  {t("orders.colItems")}
                 </th>
                 <th scope="col" className="px-3 py-2.5 text-right">
-                  Total
+                  {t("orders.colTotal")}
                 </th>
                 <th scope="col" className="px-3 py-2.5">
-                  Payment
+                  {t("orders.colPayment")}
                 </th>
                 <th scope="col" className="px-3 py-2.5">
-                  Status
+                  {t("orders.colStatus")}
                 </th>
                 <th scope="col" className="px-3 py-2.5 text-right">
-                  Action
+                  {t("orders.colAction")}
                 </th>
               </tr>
             </thead>
@@ -941,23 +943,23 @@ export default function OrdersPage() {
                         {o.order_ref}
                       </span>
                       {holdLabel(o) && (
-                        <span className="mt-0.5 block text-[11px] font-bold text-warning-ink" title="Someone is working on this order">
-                          In use · {holdLabel(o)}
+                        <span className="mt-0.5 block text-[11px] font-bold text-warning-ink" title={t("orders.inUseTitle")}>
+                          {t("orders.inUse", { who: holdLabel(o)! })}
                         </span>
                       )}
                       {o.attributes?.invoice_no && (
                         <span
                           className="mt-0.5 block text-[11px] font-semibold text-ink-muted"
-                          title="GST tax-invoice number"
+                          title={t("orders.invoiceTitle")}
                         >
                           {o.attributes.invoice_no}
                         </span>
                       )}
                       {o.source === "pos" && (
                         <span className="mt-0.5 block text-[11px] text-ink-subtle">
-                          Counter
+                          {t("orders.counter")}
                           {o.attributes?.created_by_name
-                            ? ` · entered by ${o.attributes.created_by_name}`
+                            ? ` · ${t("orders.enteredBy", { name: o.attributes.created_by_name })}`
                             : ""}
                         </span>
                       )}
@@ -968,12 +970,12 @@ export default function OrdersPage() {
                     >
                       {fmtTime(o.created_at)}
                       <span className="block text-ink-subtle">
-                        {timeAgo(o.created_at, now)}
+                        {L.timeAgo(t, o.created_at, now)}
                       </span>
                     </td>
                     <td className="px-3 py-2.5">
                       <span className="block font-medium text-ink">
-                        {customerLabel(o)}
+                        {L.customerLabel(t, o)}
                       </span>
                       {o.customer_phone !== NO_PHONE ? (
                         <a
@@ -984,7 +986,7 @@ export default function OrdersPage() {
                         </a>
                       ) : (
                         <span className="text-xs text-ink-subtle">
-                          No phone
+                          {t("orders.noPhone")}
                         </span>
                       )}
                     </td>
@@ -997,7 +999,7 @@ export default function OrdersPage() {
                           className="size-3.5 text-ink-muted"
                           aria-hidden
                         />{" "}
-                        {orderTypeLabel(o)}
+                        {L.orderTypeLabel(t, o)}
                         {o.attributes?.table && (
                           <span className="font-semibold">
                             · {o.attributes.table}
@@ -1032,7 +1034,7 @@ export default function OrdersPage() {
                     </td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-xs">
                       <span className="text-ink-muted">
-                        {PAYMENT_MODE_LABEL[o.payment_mode]}
+                        {L.paymentModeLabel(t, o.payment_mode)}
                       </span>{" "}
                       <span
                         className={cn(
@@ -1041,12 +1043,12 @@ export default function OrdersPage() {
                         )}
                       >
                         {paymentProgress(o).partial
-                          ? "Part paid"
-                          : PAYMENT_STATUS_LABEL[o.payment_status]}
+                          ? t("payStatus.partial")
+                          : L.paymentStatusLabel(t, o.payment_status)}
                       </span>
                       {paymentProgress(o).partial && o.status !== "cancelled" && (
                         <span className="mt-1 block font-semibold tabular-nums text-warning-ink">
-                          {formatINR(paymentProgress(o).due)} due
+                          {t("orders.due", { amount: formatINR(paymentProgress(o).due) })}
                         </span>
                       )}
                       {o.payment_status === "unpaid" &&
@@ -1057,7 +1059,7 @@ export default function OrdersPage() {
                             onClick={() => void setPayment(o, "paid")}
                             className="mt-1 block font-semibold text-success-ink hover:underline disabled:opacity-50"
                           >
-                            {paymentProgress(o).partial ? "Mark rest paid" : "Mark paid"}
+                            {paymentProgress(o).partial ? t("orders.markRestPaid") : t("orders.markPaid")}
                           </button>
                         )}
                       {canShowPaymentQr(o) && (
@@ -1066,7 +1068,7 @@ export default function OrdersPage() {
                           onClick={() => setQrFor(o)}
                           className="mt-1 flex items-center gap-1 font-semibold text-brand-text hover:underline"
                         >
-                          <QrCode className="size-3" aria-hidden /> Payment QR
+                          <QrCode className="size-3" aria-hidden /> {t("orders.paymentQr")}
                         </button>
                       )}
                       {billing.ready && (
@@ -1075,7 +1077,7 @@ export default function OrdersPage() {
                           onClick={() => setPaymentsFor(o)}
                           className="mt-1 block font-semibold text-brand-text hover:underline"
                         >
-                          Payments
+                          {t("orders.payments")}
                         </button>
                       )}
                     </td>
@@ -1087,7 +1089,7 @@ export default function OrdersPage() {
                             "bg-surface-2 text-ink-muted",
                         )}
                       >
-                        {STATUS_LABEL[o.status] ?? o.status}
+                        {L.statusLabel(t, o.status)}
                       </span>
                     </td>
                     <td className="px-3 py-2.5">
@@ -1100,9 +1102,7 @@ export default function OrdersPage() {
                             className="flex items-center gap-1 whitespace-nowrap rounded-lg bg-brand px-3 py-1.5 text-xs font-bold text-on-brand shadow-sm transition hover:bg-brand-hover disabled:opacity-60"
                           >
                             {busy && <Spinner />}
-                            {STATUS_ACTION[next[0]] ??
-                              STATUS_LABEL[next[0]] ??
-                              next[0]}
+                            {L.statusAction(t, next[0])}
                           </button>
                         )}
                         {billing.orderEdits && canEditOrder(o) && (
@@ -1113,8 +1113,8 @@ export default function OrdersPage() {
                               setCreated(null);
                               setEditFor(o);
                             }}
-                            title="Edit order"
-                            aria-label={`Edit order ${o.order_ref}`}
+                            title={t("orders.editOrder")}
+                            aria-label={t("orders.editOrderRef", { ref: o.order_ref })}
                             className="rounded-lg p-1.5 text-ink-muted transition hover:bg-surface-2 hover:text-ink disabled:opacity-60"
                           >
                             <Pencil className="size-4" aria-hidden />
@@ -1125,8 +1125,8 @@ export default function OrdersPage() {
                             type="button"
                             disabled={busy}
                             onClick={() => void generateBill(o)}
-                            title="Generate bill (issues the tax-invoice number)"
-                            aria-label={`Generate bill for ${o.order_ref}`}
+                            title={t("orders.generateBillTitle")}
+                            aria-label={t("orders.generateBillFor", { ref: o.order_ref })}
                             className="rounded-lg p-1.5 text-brand-text transition hover:bg-surface-2 disabled:opacity-60"
                           >
                             <FileText className="size-4" aria-hidden />
@@ -1136,8 +1136,8 @@ export default function OrdersPage() {
                           <button
                             type="button"
                             onClick={() => kot(o)}
-                            title="Print kitchen ticket"
-                            aria-label={`Print kitchen ticket for ${o.order_ref}`}
+                            title={t("orders.printKot")}
+                            aria-label={t("orders.printKotFor", { ref: o.order_ref })}
                             className="rounded-lg p-1.5 text-ink-muted transition hover:bg-surface-2 hover:text-ink"
                           >
                             <ChefHat className="size-4" aria-hidden />
@@ -1148,8 +1148,8 @@ export default function OrdersPage() {
                             type="button"
                             disabled={canGenerateBill(o)}
                             onClick={() => print(o)}
-                            title={canGenerateBill(o) ? "Generate the bill first" : "Print bill"}
-                            aria-label={`Print bill for ${o.order_ref}`}
+                            title={canGenerateBill(o) ? t("orders.generateFirst") : t("orders.printBill")}
+                            aria-label={t("orders.printBillFor", { ref: o.order_ref })}
                             className="rounded-lg p-1.5 text-ink-muted transition hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                           >
                             <Printer className="size-4" aria-hidden />
@@ -1159,8 +1159,8 @@ export default function OrdersPage() {
                           <button
                             type="button"
                             onClick={() => setCreditFor(o)}
-                            title="Credit notes"
-                            aria-label={`Credit notes for ${o.order_ref}`}
+                            title={t("orders.creditNotes")}
+                            aria-label={t("orders.creditNotesFor", { ref: o.order_ref })}
                             className="rounded-lg p-1.5 text-ink-muted transition hover:bg-surface-2 hover:text-ink"
                           >
                             <ReceiptText className="size-4" aria-hidden />
@@ -1171,8 +1171,8 @@ export default function OrdersPage() {
                             type="button"
                             disabled={busy}
                             onClick={() => void setStatus(o, "cancelled")}
-                            title="Cancel order"
-                            aria-label={`Cancel order ${o.order_ref}`}
+                            title={t("orders.cancelOrder")}
+                            aria-label={t("orders.cancelOrderRef", { ref: o.order_ref })}
                             className="rounded-lg p-1.5 text-danger-ink transition hover:bg-danger-soft disabled:opacity-60"
                           >
                             <X className="size-4" aria-hidden />
@@ -1211,14 +1211,14 @@ export default function OrdersPage() {
                         {o.order_ref}
                       </h2>
                       {holdLabel(o) && (
-                        <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-bold text-warning-ink" title="Someone is working on this order">
-                          In use · {holdLabel(o)}
+                        <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-bold text-warning-ink" title={t("orders.inUseTitle")}>
+                          {t("orders.inUse", { who: holdLabel(o)! })}
                         </span>
                       )}
                       {o.attributes?.invoice_no && (
                         <span
                           className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-ink-muted"
-                          title="GST tax-invoice number"
+                          title={t("orders.invoiceTitle")}
                         >
                           {o.attributes.invoice_no}
                         </span>
@@ -1230,7 +1230,7 @@ export default function OrdersPage() {
                             "bg-surface-2 text-ink-muted",
                         )}
                       >
-                        {STATUS_LABEL[o.status] ?? o.status}
+                        {L.statusLabel(t, o.status)}
                       </span>
                     </div>
                     <p
@@ -1238,28 +1238,27 @@ export default function OrdersPage() {
                       title={fmtDateTime(o.created_at)}
                     >
                       <Clock className="size-3" aria-hidden />{" "}
-                      {fmtTime(o.created_at)} · {timeAgo(o.created_at, now)}
+                      {fmtTime(o.created_at)} · {L.timeAgo(t, o.created_at, now)}
                     </p>
                     {isBackdated(o) && (
-                      <p className="mt-0.5 flex items-center gap-1 text-xs text-warning-ink" title="Entered later for the time it was taken">
-                        <History className="size-3" aria-hidden /> Taken {fmtDateTime(o.created_at)} · entered {fmtDateTime(o.recorded_at!)}
+                      <p className="mt-0.5 flex items-center gap-1 text-xs text-warning-ink" title={t("orders.backdatedTitle")}>
+                        <History className="size-3" aria-hidden /> {t("orders.backdated", { taken: fmtDateTime(o.created_at), entered: fmtDateTime(o.recorded_at!) })}
                       </p>
                     )}
                     {o.attributes?.edited_at && (
                       <p className="mt-0.5 flex items-center gap-1 text-xs text-ink-subtle" title={fmtDateTime(o.attributes.edited_at)}>
-                        <Pencil className="size-3" aria-hidden /> Edited
-                        {o.attributes.edited_by_name ? ` by ${o.attributes.edited_by_name}` : ""} · {timeAgo(o.attributes.edited_at, now)}
+                        <Pencil className="size-3" aria-hidden /> {o.attributes.edited_by_name ? t("orders.editedBy", { name: o.attributes.edited_by_name }) : t("orders.edited")} · {L.timeAgo(t, o.attributes.edited_at, now)}
                       </p>
                     )}
                     {o.source === "pos" && (
                       <p className="mt-0.5 text-xs text-ink-subtle">
-                        Counter order
+                        {t("orders.counterOrder")}
                         {o.attributes?.created_by_name ? (
                           <>
                             {" "}
-                            · entered by{" "}
+                            ·{" "}
                             <span className="font-semibold text-ink-muted">
-                              {o.attributes.created_by_name}
+                              {t("orders.enteredBy", { name: o.attributes.created_by_name })}
                             </span>
                           </>
                         ) : (
@@ -1270,16 +1269,16 @@ export default function OrdersPage() {
                   </div>
                   <span className="flex items-center gap-1.5 rounded-xl bg-surface-2 px-2.5 py-1 text-xs font-bold text-ink">
                     <TypeIcon className="size-3.5" aria-hidden />{" "}
-                    {orderTypeLabel(o)}
+                    {L.orderTypeLabel(t, o)}
                     {o.attributes?.table && <span>· {o.attributes.table}</span>}
                   </span>
                 </header>
 
                 <div className="mt-3 rounded-xl bg-surface-2/70 p-3 text-sm">
-                  <p className={cn("font-semibold", o.customer_name.trim() ? "text-ink" : "italic text-ink-subtle")}>{customerLabel(o)}</p>
+                  <p className={cn("font-semibold", o.customer_name.trim() ? "text-ink" : "italic text-ink-subtle")}>{L.customerLabel(t, o)}</p>
                   {o.customer_phone === NO_PHONE ? (
                     <p className="mt-1 text-xs text-ink-subtle">
-                      No phone number
+                      {t("orders.noPhoneNumber")}
                     </p>
                   ) : (
                     <div className="mt-1 flex flex-wrap gap-3 text-xs">
@@ -1365,7 +1364,7 @@ export default function OrdersPage() {
                   {num(o.discount_amount) > 0 && (
                     <p className="flex justify-between">
                       <span className="flex items-center gap-1">
-                        <Ticket className="size-3" aria-hidden /> Discount{" "}
+                        <Ticket className="size-3" aria-hidden /> {t("orders.discountLine")}{" "}
                         {o.coupon_code && `(${o.coupon_code})`}
                       </span>
                       <span className="tabular-nums">
@@ -1388,7 +1387,7 @@ export default function OrdersPage() {
                           {o.attributes.gst.cgst_rate != null
                             ? `CGST ${o.attributes.gst.cgst_rate}% + SGST ${o.attributes.gst.sgst_rate}%`
                             : "CGST + SGST"}
-                          {o.attributes.gst.inclusive ? " (included)" : ""}
+                          {o.attributes.gst.inclusive ? t("orders.gstIncluded") : ""}
                         </span>
                         <span className="tabular-nums">
                           {formatINR(
@@ -1400,7 +1399,7 @@ export default function OrdersPage() {
                   ) : (
                     num(o.tax_amount) > 0 && (
                       <p className="flex justify-between">
-                        <span>Tax</span>
+                        <span>{t("orders.tax")}</span>
                         <span className="tabular-nums">
                           {formatINR(num(o.tax_amount))}
                         </span>
@@ -1408,7 +1407,7 @@ export default function OrdersPage() {
                     )
                   )}
                   <p className="flex justify-between text-base font-extrabold text-ink">
-                    <span>Total</span>
+                    <span>{t("orders.total")}</span>
                     <span className="tabular-nums">
                       {formatINR(num(o.total))}
                     </span>
@@ -1418,7 +1417,7 @@ export default function OrdersPage() {
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
                   <span className="flex items-center gap-1 rounded-lg bg-surface-2 px-2 py-1 font-semibold text-ink">
                     <IndianRupee className="size-3" aria-hidden />{" "}
-                    {PAYMENT_MODE_LABEL[o.payment_mode]}
+                    {L.paymentModeLabel(t, o.payment_mode)}
                   </span>
                   <span
                     className={cn(
@@ -1431,12 +1430,12 @@ export default function OrdersPage() {
                     )}
                   >
                     {o.payment_status === "paid"
-                      ? "Paid"
+                      ? t("payStatus.paid")
                       : o.payment_status === "refunded"
-                        ? "Refunded"
+                        ? t("payStatus.refunded")
                         : paymentProgress(o).partial
-                          ? `Part paid · ${formatINR(paymentProgress(o).due)} due`
-                          : "Unpaid"}
+                          ? t("orders.partPaidDue", { amount: formatINR(paymentProgress(o).due) })
+                          : t("payStatus.unpaid")}
                   </span>
                   {billing.ready && (
                     <button
@@ -1444,12 +1443,12 @@ export default function OrdersPage() {
                       onClick={() => setPaymentsFor(o)}
                       className="flex items-center gap-1 rounded-lg border border-line px-2 py-1 font-semibold text-ink hover:bg-surface-2"
                     >
-                      <Wallet className="size-3" aria-hidden /> Payments
+                      <Wallet className="size-3" aria-hidden /> {t("orders.payments")}
                     </button>
                   )}
                   {o.source === "pos" && (
                     <span className="flex items-center gap-1 rounded-lg bg-surface-2 px-2 py-1 font-semibold text-ink-muted">
-                      <Store className="size-3" aria-hidden /> Counter
+                      <Store className="size-3" aria-hidden /> {t("orders.counter")}
                     </span>
                   )}
                   {canShowPaymentQr(o) && (
@@ -1458,7 +1457,7 @@ export default function OrdersPage() {
                       onClick={() => setQrFor(o)}
                       className="flex items-center gap-1 rounded-lg border border-line px-2 py-1 font-semibold text-ink hover:bg-surface-2"
                     >
-                      <QrCode className="size-3" aria-hidden /> Payment QR
+                      <QrCode className="size-3" aria-hidden /> {t("orders.paymentQr")}
                     </button>
                   )}
                   {o.payment_status === "unpaid" &&
@@ -1469,7 +1468,7 @@ export default function OrdersPage() {
                         onClick={() => void setPayment(o, "paid")}
                         className="ml-auto rounded-lg border border-success/40 px-2.5 py-1 font-bold text-success-ink hover:bg-success-soft disabled:opacity-50"
                       >
-                        {paymentProgress(o).partial ? "Mark rest paid" : "Mark paid"}
+                        {paymentProgress(o).partial ? t("orders.markRestPaid") : t("orders.markPaid")}
                       </button>
                     )}
                   {o.payment_status === "paid" && isManager && (
@@ -1479,7 +1478,7 @@ export default function OrdersPage() {
                       onClick={() => void setPayment(o, "refunded")}
                       className="ml-auto rounded-lg px-2.5 py-1 font-semibold text-ink-muted hover:bg-surface-2 disabled:opacity-50"
                     >
-                      Mark refunded
+                      {t("orders.markRefunded")}
                     </button>
                   )}
                 </div>
@@ -1500,7 +1499,7 @@ export default function OrdersPage() {
                         )}
                       >
                         {busy && i === 0 && <Spinner />}
-                        {STATUS_ACTION[s] ?? STATUS_LABEL[s] ?? s}
+                        {L.statusAction(t, s)}
                       </button>
                     ))}
                     {billing.orderEdits && canEditOrder(o) && (
@@ -1513,7 +1512,7 @@ export default function OrdersPage() {
                         }}
                         className="flex items-center gap-1.5 rounded-xl border border-line-strong px-3 py-2 text-xs font-bold text-ink transition hover:bg-surface-2 disabled:opacity-60"
                       >
-                        <Pencil className="size-3.5" aria-hidden /> Edit
+                        <Pencil className="size-3.5" aria-hidden /> {t("common.edit")}
                       </button>
                     )}
                     {canGenerateBill(o) && (
@@ -1523,7 +1522,7 @@ export default function OrdersPage() {
                         onClick={() => void generateBill(o)}
                         className="flex items-center gap-1.5 rounded-xl border border-brand/50 bg-brand-soft px-3 py-2 text-xs font-bold text-brand-soft-ink transition hover:bg-brand hover:text-on-brand disabled:opacity-60"
                       >
-                        <FileText className="size-3.5" aria-hidden /> Generate bill
+                        <FileText className="size-3.5" aria-hidden /> {t("orders.generateBill")}
                       </button>
                     )}
                     {showKot(o) && (
@@ -1532,7 +1531,7 @@ export default function OrdersPage() {
                         onClick={() => kot(o)}
                         className="flex items-center gap-1.5 rounded-xl border border-line-strong px-3 py-2 text-xs font-bold text-ink transition hover:bg-surface-2"
                       >
-                        <ChefHat className="size-3.5" aria-hidden /> Kitchen ticket
+                        <ChefHat className="size-3.5" aria-hidden /> {t("orders.kitchenTicket")}
                       </button>
                     )}
                     {o.status !== "cancelled" && (
@@ -1540,10 +1539,10 @@ export default function OrdersPage() {
                         type="button"
                         disabled={canGenerateBill(o)}
                         onClick={() => print(o)}
-                        title={canGenerateBill(o) ? "Generate the bill first" : undefined}
+                        title={canGenerateBill(o) ? t("orders.generateFirst") : undefined}
                         className="flex items-center gap-1.5 rounded-xl border border-line-strong px-3 py-2 text-xs font-bold text-ink transition hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                       >
-                        <Printer className="size-3.5" aria-hidden /> Print bill
+                        <Printer className="size-3.5" aria-hidden /> {t("orders.printBill")}
                       </button>
                     )}
                     {isManager && billing.gstDocs && o.attributes?.invoice_no && (
@@ -1552,7 +1551,7 @@ export default function OrdersPage() {
                         onClick={() => setCreditFor(o)}
                         className="flex items-center gap-1.5 rounded-xl border border-line-strong px-3 py-2 text-xs font-bold text-ink transition hover:bg-surface-2"
                       >
-                        <ReceiptText className="size-3.5" aria-hidden /> Credit note
+                        <ReceiptText className="size-3.5" aria-hidden /> {t("orders.creditNote")}
                         {Number(o.attributes.credited) > 0 && <span className="font-semibold text-ink-muted">· {formatINR(Number(o.attributes.credited))}</span>}
                       </button>
                     )}
@@ -1563,7 +1562,7 @@ export default function OrdersPage() {
                         onClick={() => void setStatus(o, "cancelled")}
                         className="ml-auto rounded-xl px-3 py-2 text-xs font-semibold text-danger-ink hover:bg-danger-soft disabled:opacity-60"
                       >
-                        Cancel order
+                        {t("orders.cancelOrder")}
                       </button>
                     )}
                   </div>

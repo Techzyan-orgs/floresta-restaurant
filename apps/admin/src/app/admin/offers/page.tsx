@@ -27,10 +27,11 @@ import {
 import { Modal } from "@shared/components/ui/Modal";
 import { fmtDateTime, num, type OfferRow } from "@/lib/admin/types";
 import { cn, formatINR } from "@shared/lib/format";
-import {
-  REFRESH_FAILED,
-  revalidateStorefront,
-} from "@/lib/storefront";
+import { revalidateStorefront } from "@/lib/storefront";
+import { useT } from "@/lib/i18n/I18nProvider";
+import type { Translator } from "@/lib/i18n/translate";
+import type { MessageKey } from "@/lib/i18n/en";
+import { intlLocale } from "@/lib/i18n/labels";
 import { apiGet, apiPost } from "@/lib/api";
 import { WEEKDAYS, describeSchedule, offerWindow } from "@shared/lib/offerSchedule";
 
@@ -144,38 +145,43 @@ function toForm(o: OfferRow): OfferForm {
   };
 }
 
-function offerState(o: OfferRow, now: number): { label: string; tone: string } {
+function offerState(o: OfferRow, now: number): { label: MessageKey; tone: string } {
   if (!o.is_active)
-    return { label: "Paused", tone: "bg-surface-2 text-ink-muted" };
+    return { label: "of.paused", tone: "bg-surface-2 text-ink-muted" };
   if (new Date(o.ends_at).getTime() <= now)
-    return { label: "Ended", tone: "bg-surface-2 text-ink-muted" };
+    return { label: "of.ended", tone: "bg-surface-2 text-ink-muted" };
   if (new Date(o.starts_at).getTime() > now)
-    return { label: "Announced", tone: "bg-info-soft text-info-ink" };
+    return { label: "of.announced", tone: "bg-info-soft text-info-ink" };
   const w = offerWindow(
     scheduleOf(o),
     new Date(o.starts_at).getTime(),
     new Date(o.ends_at).getTime(),
     now,
   );
-  if (!w) return { label: "Ended", tone: "bg-surface-2 text-ink-muted" };
+  if (!w) return { label: "of.ended", tone: "bg-surface-2 text-ink-muted" };
   if (!w.open)
     return {
-      label: "Live · waiting for its time",
+      label: "of.waiting",
       tone: "bg-info-soft text-info-ink",
     };
-  return { label: "Live", tone: "bg-success-soft text-success-ink" };
+  return { label: "of.live", tone: "bg-success-soft text-success-ink" };
 }
 
-const discountText = (o: Pick<OfferRow, "discount_type" | "discount_value">) =>
+const discountText = (t: Translator, o: Pick<OfferRow, "discount_type" | "discount_value">) =>
   o.discount_type === "percentage"
-    ? `${num(o.discount_value)}% off`
+    ? t("of.pctOff", { n: num(o.discount_value) })
     : o.discount_type === "flat"
-      ? `${formatINR(num(o.discount_value))} off`
-      : "No discount (banner only)";
+      ? t("of.flatOff", { amount: formatINR(num(o.discount_value)) })
+      : t("of.noDiscount");
+
+/** Short weekday name for ISO day 1 (Mon) … 7 (Sun); 1 Jan 2024 was a Monday */
+const shortDay = (t: Translator, iso: number) =>
+  new Intl.DateTimeFormat(intlLocale(t), { weekday: "short", timeZone: "UTC" }).format(Date.UTC(2024, 0, iso, 12));
 
 /** Spicy Garden /admin/offers: the website's offer banner and coupon codes (the database applies the discount). */
 export default function OffersPage() {
   const { isManager } = useAdmin();
+  const t = useT();
   const [offers, setOffers] = useState<OfferRow[] | null>(null);
   const [editing, setEditing] = useState<OfferForm | null>(null);
   const [saving, setSaving] = useState(false);
@@ -206,20 +212,20 @@ export default function OffersPage() {
     const max = f.max_discount ? Number(f.max_discount) : null;
     const code = f.coupon_code.trim().toUpperCase();
     if (f.title.trim().length < 3)
-      return setFormError("Give the offer a title.");
+      return setFormError(t("of.errTitle"));
     if (f.discount_type === "percentage" && (value <= 0 || value > 100))
-      return setFormError("Percentage must be between 1 and 100.");
+      return setFormError(t("of.errPct"));
     if (f.discount_type === "flat" && value <= 0)
-      return setFormError("Enter the discount amount.");
+      return setFormError(t("of.errAmount"));
     if (code && !/^[A-Z0-9]{3,32}$/.test(code))
       return setFormError(
-        "Coupon codes use 3–32 letters or numbers, no spaces.",
+        t("of.errCode"),
       );
     if (!f.starts_at || !f.ends_at || f.ends_at <= f.starts_at)
-      return setFormError("The offer must end after it starts.");
+      return setFormError(t("of.errDates"));
     if (!/^(#[a-z0-9-]+|\/[a-z0-9/#?=&-]*)$/i.test(f.cta_href.trim()))
       return setFormError(
-        "Button link must be a section like #menu or a page path like /.",
+        t("of.errLink"),
       );
     const repeatDays =
       f.repeat === "none"
@@ -228,11 +234,11 @@ export default function OffersPage() {
           ? [...f.days].sort()
           : REPEAT_DAYS[f.repeat];
     if (f.repeat === "custom" && !f.days.length)
-      return setFormError("Pick at least one day for the offer to repeat on.");
+      return setFormError(t("of.errDays"));
     const timed = f.repeat !== "none" && f.timed;
     if (timed && !(f.daily_from && f.daily_to && f.daily_to > f.daily_from))
       return setFormError(
-        "The daily end time must be after the start time (same day).",
+        t("of.errTimes"),
       );
     // Saved only when used or when clearing an existing schedule, so this page still works before migration 0018
     const schedule =
@@ -275,8 +281,8 @@ export default function OffersPage() {
     ]);
     setMessage(
       refreshed
-        ? { tone: "success", text: f.id ? "Offer updated." : "Offer created." }
-        : { tone: "error", text: REFRESH_FAILED },
+        ? { tone: "success", text: f.id ? t("of.updated") : t("of.created") }
+        : { tone: "error", text: t("save.refreshFailed") },
     );
   }
 
@@ -292,13 +298,13 @@ export default function OffersPage() {
         null,
     );
     if (!(await revalidateStorefront(["offers"])))
-      setMessage({ tone: "error", text: REFRESH_FAILED });
+      setMessage({ tone: "error", text: t("save.refreshFailed") });
   }
 
   async function remove(o: OfferRow) {
     if (
       !window.confirm(
-        `Delete “${o.title}”? Past orders keep their discount, but the coupon stops working.`,
+        t("of.confirmDelete", { title: o.title }),
       )
     )
       return;
@@ -309,7 +315,7 @@ export default function OffersPage() {
     }
     setOffers((list) => list?.filter((x) => x.id !== o.id) ?? null);
     if (!(await revalidateStorefront(["offers"])))
-      setMessage({ tone: "error", text: REFRESH_FAILED });
+      setMessage({ tone: "error", text: t("save.refreshFailed") });
   }
 
   const set = <K extends keyof OfferForm>(k: K, v: OfferForm[K]) =>
@@ -318,8 +324,8 @@ export default function OffersPage() {
   return (
     <div>
       <PageHeader
-        title="Special Offers"
-        description="An active offer shows as a banner on the website as soon as you save it. Before its start time it reads “Coming soon” with a countdown; the coupon only works between the start and end times."
+        title={t("of.title")}
+        description={t("of.description")}
         actions={
           isManager && (
             <button
@@ -330,7 +336,7 @@ export default function OffersPage() {
               }}
               className="flex items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-on-brand shadow-card hover:bg-brand-hover"
             >
-              <Plus className="size-4" aria-hidden /> New offer
+              <Plus className="size-4" aria-hidden /> {t("of.new")}
             </button>
           )
         }
@@ -344,10 +350,9 @@ export default function OffersPage() {
         ) : offers.length === 0 ? (
           <EmptyState
             icon={<Sparkles className="size-6" aria-hidden />}
-            title="No offers yet"
+            title={t("of.emptyTitle")}
           >
-            Create one to show a banner on the website, with or without a coupon
-            code.
+            {t("of.emptyBody")}
           </EmptyState>
         ) : (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -366,7 +371,7 @@ export default function OffersPage() {
                           st.tone,
                         )}
                       >
-                        {st.label}
+                        {t(st.label)}
                       </span>
                       <h2 className="mt-2 font-display text-lg font-semibold text-ink">
                         {o.title}
@@ -381,7 +386,7 @@ export default function OffersPage() {
                       <Toggle
                         checked={o.is_active}
                         onChange={(v) => void toggle(o, v)}
-                        label={`${o.title} active`}
+                        label={t("of.activeLabel", { title: o.title })}
                       />
                     )}
                   </div>
@@ -392,10 +397,10 @@ export default function OffersPage() {
                   )}
                   <div className="mt-3 flex flex-wrap gap-2 text-xs">
                     <span className="rounded-lg bg-accent-soft px-2 py-1 font-bold text-accent-soft-ink">
-                      {discountText(o)}
+                      {discountText(t, o)}
                       {o.max_discount != null &&
                       o.discount_type === "percentage"
-                        ? ` · up to ${formatINR(num(o.max_discount))}`
+                        ? t("of.upTo", { amount: formatINR(num(o.max_discount)) })
                         : ""}
                     </span>
                     {o.coupon_code && (
@@ -406,7 +411,7 @@ export default function OffersPage() {
                     )}
                     {num(o.min_order_amount) > 0 && (
                       <span className="rounded-lg bg-surface-2 px-2 py-1 font-semibold text-ink-muted">
-                        Min {formatINR(num(o.min_order_amount))}
+                        {t("of.min", { amount: formatINR(num(o.min_order_amount)) })}
                       </span>
                     )}
                   </div>
@@ -430,14 +435,14 @@ export default function OffersPage() {
                         }}
                         className="flex items-center gap-1.5 rounded-xl border border-line-strong px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-2"
                       >
-                        <Pencil className="size-3.5" aria-hidden /> Edit
+                        <Pencil className="size-3.5" aria-hidden /> {t("of.editBtn")}
                       </button>
                       <button
                         type="button"
                         onClick={() => void remove(o)}
                         className="ml-auto flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-danger-ink hover:bg-danger-soft"
                       >
-                        <Trash2 className="size-3.5" aria-hidden /> Delete
+                        <Trash2 className="size-3.5" aria-hidden /> {t("of.deleteBtn")}
                       </button>
                     </div>
                   )}
@@ -460,10 +465,10 @@ export default function OffersPage() {
               id="offer-form-title"
               className="mb-4 pr-10 font-display text-xl font-semibold text-ink"
             >
-              {editing.id ? "Edit offer" : "New offer"}
+              {editing.id ? t("of.edit") : t("of.new")}
             </h2>
             <div className="-mx-1 grid min-h-0 grid-cols-1 gap-3 overflow-y-auto px-1 pb-1 sm:grid-cols-2">
-              <Field label="Title" htmlFor="of-title" className="sm:col-span-2">
+              <Field label={t("of.fTitle")} htmlFor="of-title" className="sm:col-span-2">
                 <input
                   id="of-title"
                   value={editing.title}
@@ -474,7 +479,7 @@ export default function OffersPage() {
                   className={inputClass}
                 />
               </Field>
-              <Field label="Small label above the title" htmlFor="of-tag">
+              <Field label={t("of.fTagline")} htmlFor="of-tag">
                 <input
                   id="of-tag"
                   value={editing.tagline}
@@ -484,9 +489,9 @@ export default function OffersPage() {
                 />
               </Field>
               <Field
-                label="Coupon code (optional)"
+                label={t("of.fCode")}
                 htmlFor="of-code"
-                hint="Without a code, the banner is just an announcement."
+                hint={t("of.fCodeHint")}
               >
                 <input
                   id="of-code"
@@ -503,7 +508,7 @@ export default function OffersPage() {
                 />
               </Field>
               <Field
-                label="Description"
+                label={t("of.fDescription")}
                 htmlFor="of-desc"
                 className="sm:col-span-2"
               >
@@ -516,7 +521,7 @@ export default function OffersPage() {
                   className={inputClass}
                 />
               </Field>
-              <Field label="Discount type" htmlFor="of-type">
+              <Field label={t("of.fType")} htmlFor="of-type">
                 <select
                   id="of-type"
                   value={editing.discount_type}
@@ -528,17 +533,17 @@ export default function OffersPage() {
                   }
                   className={inputClass}
                 >
-                  <option value="percentage">Percentage off</option>
-                  <option value="flat">Flat ₹ off</option>
-                  <option value="none">No discount (banner only)</option>
+                  <option value="percentage">{t("of.typePct")}</option>
+                  <option value="flat">{t("of.typeFlat")}</option>
+                  <option value="none">{t("of.noDiscount")}</option>
                 </select>
               </Field>
               {editing.discount_type !== "none" && (
                 <Field
                   label={
                     editing.discount_type === "percentage"
-                      ? "Percent off"
-                      : "Amount off (₹)"
+                      ? t("of.fPct")
+                      : t("of.fAmount")
                   }
                   htmlFor="of-val"
                 >
@@ -557,7 +562,7 @@ export default function OffersPage() {
                 </Field>
               )}
               {editing.discount_type === "percentage" && (
-                <Field label="Maximum discount (₹, optional)" htmlFor="of-max">
+                <Field label={t("of.fMax")} htmlFor="of-max">
                   <input
                     id="of-max"
                     type="number"
@@ -569,7 +574,7 @@ export default function OffersPage() {
                   />
                 </Field>
               )}
-              <Field label="Minimum order (₹)" htmlFor="of-min">
+              <Field label={t("of.fMin")} htmlFor="of-min">
                 <input
                   id="of-min"
                   type="number"
@@ -580,7 +585,7 @@ export default function OffersPage() {
                   className={inputClass}
                 />
               </Field>
-              <Field label="Starts (India time)" htmlFor="of-start">
+              <Field label={t("of.fStarts")} htmlFor="of-start">
                 <input
                   id="of-start"
                   type="datetime-local"
@@ -590,7 +595,7 @@ export default function OffersPage() {
                   className={inputClass}
                 />
               </Field>
-              <Field label="Ends (India time)" htmlFor="of-end">
+              <Field label={t("of.fEnds")} htmlFor="of-end">
                 <input
                   id="of-end"
                   type="datetime-local"
@@ -602,9 +607,9 @@ export default function OffersPage() {
               </Field>
               <div className="space-y-3 rounded-xl border border-line p-3 sm:col-span-2">
                 <Field
-                  label="Repeat"
+                  label={t("of.fRepeat")}
                   htmlFor="of-repeat"
-                  hint="Between the start and end dates above. The coupon only works on these days and times."
+                  hint={t("of.fRepeatHint")}
                 >
                   <select
                     id="of-repeat"
@@ -612,22 +617,18 @@ export default function OffersPage() {
                     onChange={(e) => set("repeat", e.target.value as Repeat)}
                     className={inputClass}
                   >
-                    <option value="none">
-                      Doesn&apos;t repeat (runs the whole time)
-                    </option>
-                    <option value="daily">Every day</option>
-                    <option value="weekend">
-                      Every weekend (Sat &amp; Sun)
-                    </option>
-                    <option value="weekdays">Every weekday (Mon–Fri)</option>
-                    <option value="custom">Choose days…</option>
+                    <option value="none">{t("of.rNone")}</option>
+                    <option value="daily">{t("of.rDaily")}</option>
+                    <option value="weekend">{t("of.rWeekend")}</option>
+                    <option value="weekdays">{t("of.rWeekdays")}</option>
+                    <option value="custom">{t("of.rCustom")}</option>
                   </select>
                 </Field>
                 {editing.repeat === "custom" && (
                   <div
                     className="flex flex-wrap gap-1.5"
                     role="group"
-                    aria-label="Days of the week"
+                    aria-label={t("of.daysOfWeek")}
                   >
                     {WEEKDAYS.map((d) => {
                       const on = editing.days.includes(d.iso);
@@ -651,7 +652,7 @@ export default function OffersPage() {
                               : "border border-line bg-surface text-ink-muted hover:text-ink",
                           )}
                         >
-                          {d.short}
+                          {t.locale === "en" ? d.short : shortDay(t, d.iso)}
                         </button>
                       );
                     })}
@@ -666,7 +667,7 @@ export default function OffersPage() {
                         onChange={(e) => set("timed", e.target.checked)}
                         className="size-4 accent-(--brand)"
                       />
-                      Only at certain times (India time)
+                      {t("of.timed")}
                     </label>
                     {editing.timed && (
                       <div className="flex flex-wrap items-center gap-2">
@@ -674,15 +675,15 @@ export default function OffersPage() {
                           type="time"
                           value={editing.daily_from}
                           onChange={(e) => set("daily_from", e.target.value)}
-                          aria-label="Daily start time"
+                          aria-label={t("of.dailyStart")}
                           className={cn(inputClass, "w-auto")}
                         />
-                        <span className="text-xs text-ink-subtle">to</span>
+                        <span className="text-xs text-ink-subtle">{t("range.to")}</span>
                         <input
                           type="time"
                           value={editing.daily_to}
                           onChange={(e) => set("daily_to", e.target.value)}
-                          aria-label="Daily end time"
+                          aria-label={t("of.dailyEnd")}
                           className={cn(inputClass, "w-auto")}
                         />
                       </div>
@@ -699,12 +700,12 @@ export default function OffersPage() {
                         dailyTo: editing.timed
                           ? editing.daily_to || null
                           : null,
-                      }) ?? "Pick at least one day."}
+                      }) ?? t("of.pickDay")}
                     </p>
                   </>
                 )}
               </div>
-              <Field label="Button text" htmlFor="of-cta">
+              <Field label={t("of.fCta")} htmlFor="of-cta">
                 <input
                   id="of-cta"
                   value={editing.cta_text}
@@ -714,9 +715,9 @@ export default function OffersPage() {
                 />
               </Field>
               <Field
-                label="Button link"
+                label={t("of.fLink")}
                 htmlFor="of-href"
-                hint="#menu, #location, or a page like /"
+                hint={t("of.fLinkHint")}
               >
                 <input
                   id="of-href"
@@ -726,11 +727,11 @@ export default function OffersPage() {
                 />
               </Field>
               <div className="flex items-center justify-between rounded-xl border border-line p-3 sm:col-span-2">
-                <span className="text-sm font-medium text-ink">Active</span>
+                <span className="text-sm font-medium text-ink">{t("of.active")}</span>
                 <Toggle
                   checked={editing.is_active}
                   onChange={(v) => set("is_active", v)}
-                  label="Offer active"
+                  label={t("of.offerActive")}
                 />
               </div>
             </div>
@@ -745,7 +746,7 @@ export default function OffersPage() {
                 onClick={() => setEditing(null)}
                 className="rounded-xl px-4 py-2.5 text-sm font-semibold text-ink-muted hover:bg-surface-2"
               >
-                Cancel
+                {t("common.cancel")}
               </button>
               <button
                 type="submit"
@@ -753,7 +754,7 @@ export default function OffersPage() {
                 className="flex items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-on-brand shadow-card hover:bg-brand-hover disabled:opacity-60"
               >
                 {saving && <Spinner />}{" "}
-                {editing.id ? "Save offer" : "Create offer"}
+                {editing.id ? t("of.save") : t("of.create")}
               </button>
             </div>
           </form>

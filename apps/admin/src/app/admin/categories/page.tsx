@@ -12,7 +12,8 @@ import { PHOTO_URL, photoSrc, uploadPhoto } from "@/lib/admin/photos";
 import { slugify, type CategoryRow } from "@/lib/admin/types";
 import { cn } from "@shared/lib/format";
 import { apiGet, apiPost } from "@/lib/api";
-import { REFRESH_FAILED, revalidateStorefront } from "@/lib/storefront";
+import { revalidateStorefront } from "@/lib/storefront";
+import { useT } from "@/lib/i18n/I18nProvider";
 
 interface CatForm {
   isNew: boolean;
@@ -38,6 +39,7 @@ const shownPhoto = (id: string, own?: string | null) => {
 /** Spicy Garden /admin/categories: menu sections, their order and visibility. */
 export default function CategoriesPage() {
   const { isManager } = useAdmin();
+  const t = useT();
   const [cats, setCats] = useState<CategoryRow[] | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [editing, setEditing] = useState<CatForm | null>(null);
@@ -62,7 +64,7 @@ export default function CategoriesPage() {
   const groups = useMemo(() => [...new Set(cats?.map((c) => c.group_name).filter(Boolean) as string[])], [cats]);
 
   async function refreshSite() {
-    if (!(await revalidateStorefront(["menu"]))) setMessage({ tone: "error", text: REFRESH_FAILED });
+    if (!(await revalidateStorefront(["menu"]))) setMessage({ tone: "error", text: t("save.refreshFailed") });
   }
 
   async function move(index: number, dir: -1 | 1) {
@@ -94,8 +96,8 @@ export default function CategoriesPage() {
   }
 
   async function remove(c: CategoryRow) {
-    if (counts[c.id]) return setMessage({ tone: "error", text: `Move or delete the ${counts[c.id]} dishes in “${c.name}” first.` });
-    if (!window.confirm(`Delete the category “${c.name}”?`)) return;
+    if (counts[c.id]) return setMessage({ tone: "error", text: t.n("ca.moveFirst", counts[c.id], { name: c.name }) });
+    if (!window.confirm(t("ca.confirmDelete", { name: c.name }))) return;
     try {
       await apiPost("categories/delete", { id: c.id });
     } catch (err) {
@@ -110,12 +112,12 @@ export default function CategoriesPage() {
     if (!editing || !cats) return;
     setFormError(null);
     const name = editing.name.trim();
-    if (name.length < 2) return setFormError("Enter a category name.");
+    if (name.length < 2) return setFormError(t("ca.errName"));
     const id = editing.isNew ? slugify(editing.id || name, 60) : editing.id;
-    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(id)) return setFormError("The short ID must use lowercase letters, numbers and dashes.");
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(id)) return setFormError(t("mn.errId"));
     if (editing.isNew && cats.some((c) => c.id === id)) return setFormError("A category with this ID already exists.");
     const image = editing.image_url.trim();
-    if (image && !PHOTO_URL.test(image)) return setFormError("Photo must be uploaded here or be a site path like /images/categories/dal.webp.");
+    if (image && !PHOTO_URL.test(image)) return setFormError(t("ca.errPhoto"));
     const row = {
       name: name.slice(0, 80),
       description: editing.description.trim().slice(0, 200) || null,
@@ -132,7 +134,7 @@ export default function CategoriesPage() {
     }
     setSaving(false);
     setEditing(null);
-    setMessage({ tone: "success", text: editing.isNew ? "Category added." : "Category saved." });
+    setMessage({ tone: "success", text: editing.isNew ? t("ca.added") : t("ca.saved") });
     await Promise.all([load(), refreshSite()]);
   }
 
@@ -147,7 +149,7 @@ export default function CategoriesPage() {
       const url = await uploadPhoto(`category-${editing.id || editing.name || "menu"}`, file, 480);
       setEditing((f) => (f ? { ...f, image_url: url } : f));
     } catch (err) {
-      setFormError(`Upload failed: ${errorText(err)}`);
+      setFormError(t("mn.uploadFailed", { error: errorText(err) }));
     } finally {
       setUploading(false);
     }
@@ -158,8 +160,8 @@ export default function CategoriesPage() {
   return (
     <div>
       <PageHeader
-        title="Categories"
-        description="Menu sections in the order they appear on the website. Hidden categories hide all their dishes."
+        title={t("ca.title")}
+        description={t("ca.description")}
         actions={
           isManager && (
             <button
@@ -170,7 +172,7 @@ export default function CategoriesPage() {
               }}
               className="flex items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-on-brand shadow-card hover:bg-brand-hover"
             >
-              <Plus className="size-4" aria-hidden /> New category
+              <Plus className="size-4" aria-hidden /> {t("ca.new")}
             </button>
           )
         }
@@ -181,8 +183,8 @@ export default function CategoriesPage() {
         {!cats ? (
           <Loading />
         ) : cats.length === 0 ? (
-          <EmptyState icon={<FolderTree className="size-6" aria-hidden />} title="No categories yet">
-            Import the menu SQL or add a category.
+          <EmptyState icon={<FolderTree className="size-6" aria-hidden />} title={t("ca.emptyTitle")}>
+            {t("ca.emptyBody")}
           </EmptyState>
         ) : (
           <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
@@ -191,10 +193,10 @@ export default function CategoriesPage() {
                 <li key={c.id} className={cn("flex flex-wrap items-center gap-3 px-4 py-3", !c.is_active && "opacity-60")}>
                   {isManager && (
                     <div className="flex flex-col">
-                      <button type="button" onClick={() => void move(i, -1)} disabled={i === 0} aria-label={`Move ${c.name} up`} className="rounded p-0.5 text-ink-subtle hover:text-ink disabled:opacity-30">
+                      <button type="button" onClick={() => void move(i, -1)} disabled={i === 0} aria-label={t("ca.moveUp", { name: c.name })} className="rounded p-0.5 text-ink-subtle hover:text-ink disabled:opacity-30">
                         <ArrowUp className="size-3.5" aria-hidden />
                       </button>
-                      <button type="button" onClick={() => void move(i, 1)} disabled={i === cats.length - 1} aria-label={`Move ${c.name} down`} className="rounded p-0.5 text-ink-subtle hover:text-ink disabled:opacity-30">
+                      <button type="button" onClick={() => void move(i, 1)} disabled={i === cats.length - 1} aria-label={t("ca.moveDown", { name: c.name })} className="rounded p-0.5 text-ink-subtle hover:text-ink disabled:opacity-30">
                         <ArrowDown className="size-3.5" aria-hidden />
                       </button>
                     </div>
@@ -212,12 +214,12 @@ export default function CategoriesPage() {
                       {c.group_name && <span className="ml-2 rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted">{c.group_name}</span>}
                     </p>
                     <p className="text-xs text-ink-subtle">
-                      {counts[c.id] ?? 0} dishes · <span className="font-mono">{c.id}</span>
+                      {t.n("ca.dishes", counts[c.id] ?? 0)} · <span className="font-mono">{c.id}</span>
                     </p>
                   </div>
                   {isManager && (
                     <div className="flex items-center gap-2">
-                      <Toggle size="sm" checked={c.is_active} onChange={(v) => void toggleActive(c, v)} label={`${c.name} visible`} />
+                      <Toggle size="sm" checked={c.is_active} onChange={(v) => void toggleActive(c, v)} label={t("ca.visibleLabel", { name: c.name })} />
                       <button
                         type="button"
                         onClick={() => {
@@ -232,12 +234,12 @@ export default function CategoriesPage() {
                             image_url: c.image_url ?? "",
                           });
                         }}
-                        aria-label={`Edit ${c.name}`}
+                        aria-label={t("ca.editLabel", { name: c.name })}
                         className="rounded-lg p-2 text-ink-muted hover:bg-surface-2 hover:text-ink"
                       >
                         <Pencil className="size-4" aria-hidden />
                       </button>
-                      <button type="button" onClick={() => void remove(c)} aria-label={`Delete ${c.name}`} className="rounded-lg p-2 text-danger-ink hover:bg-danger-soft">
+                      <button type="button" onClick={() => void remove(c)} aria-label={t("ca.deleteLabel", { name: c.name })} className="rounded-lg p-2 text-danger-ink hover:bg-danger-soft">
                         <Trash2 className="size-4" aria-hidden />
                       </button>
                     </div>
@@ -253,17 +255,17 @@ export default function CategoriesPage() {
         {editing && (
           <form onSubmit={save} className="space-y-3">
             <h2 id="cat-form-title" className="pr-10 font-display text-xl font-semibold text-ink">
-              {editing.isNew ? "New category" : "Edit category"}
+              {editing.isNew ? t("ca.new") : t("ca.edit")}
             </h2>
-            <Field label="Name" htmlFor="cat-name">
+            <Field label={t("ca.fName")} htmlFor="cat-name">
               <input id="cat-name" value={editing.name} onChange={(e) => set("name", e.target.value)} maxLength={80} required placeholder="Chinese Main Course · Chicken" className={inputClass} />
             </Field>
             {editing.isNew && (
-              <Field label="Short ID (optional)" htmlFor="cat-id" hint="Used in links. Leave empty to create it from the name. Can't be changed later.">
+              <Field label={t("mn.fId")} htmlFor="cat-id" hint={t("ca.fIdHint")}>
                 <input id="cat-id" value={editing.id} onChange={(e) => set("id", e.target.value.toLowerCase())} placeholder={slugify(editing.name) || "chinese-chicken"} className={cn(inputClass, "font-mono")} />
               </Field>
             )}
-            <Field label="Group heading (optional)" htmlFor="cat-group" hint="Groups related sections, e.g. Tandoor or Chinese.">
+            <Field label={t("ca.fGroup")} htmlFor="cat-group" hint={t("ca.fGroupHint")}>
               <input id="cat-group" list="cat-groups" value={editing.group_name} onChange={(e) => set("group_name", e.target.value)} maxLength={60} className={inputClass} />
               <datalist id="cat-groups">
                 {groups.map((g) => (
@@ -271,12 +273,12 @@ export default function CategoriesPage() {
                 ))}
               </datalist>
             </Field>
-            <Field label="Description (optional)" htmlFor="cat-desc">
+            <Field label={t("mn.fDescription")} htmlFor="cat-desc">
               <textarea id="cat-desc" value={editing.description} onChange={(e) => set("description", e.target.value)} maxLength={200} rows={2} className={inputClass} />
             </Field>
             {/* Photo for the category card's leaf tile */}
             <div className="rounded-xl border border-line p-3">
-              <span className="mb-2 block text-xs font-semibold text-ink-muted">Photo on the menu card</span>
+              <span className="mb-2 block text-xs font-semibold text-ink-muted">{t("ca.photo")}</span>
               <div className="flex items-center gap-3">
                 {shownPhoto(editing.id, editing.image_url) ? (
                   <img src={shownPhoto(editing.id, editing.image_url)!} alt="" className="leaf-shape size-16 shrink-0 object-cover ring-1 ring-line" />
@@ -293,21 +295,21 @@ export default function CategoriesPage() {
                       disabled={uploading}
                       className="flex items-center gap-1.5 rounded-xl border border-line-strong px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-2 disabled:opacity-60"
                     >
-                      {uploading ? <Spinner /> : <ImagePlus className="size-3.5" aria-hidden />} {editing.image_url ? "Replace photo" : "Upload photo"}
+                      {uploading ? <Spinner /> : <ImagePlus className="size-3.5" aria-hidden />} {editing.image_url ? t("mn.replacePhoto") : t("mn.uploadPhoto")}
                     </button>
                     {editing.image_url && (
                       <button type="button" onClick={() => set("image_url", "")} className="rounded-xl px-3 py-1.5 text-xs font-semibold text-danger-ink hover:bg-danger-soft">
-                        {defaultPhoto(editing.id) ? "Use default photo" : "Remove"}
+                        {defaultPhoto(editing.id) ? t("ca.useDefault") : t("common.remove")}
                       </button>
                     )}
                   </div>
                   <p className="text-[11px] text-ink-subtle">
                     {editing.image_url
-                      ? "Your photo is shown on the website."
+                      ? t("ca.yourPhoto")
                       : defaultPhoto(editing.id)
-                        ? "Showing the default photo. Upload your own to replace it."
-                        : "No photo: the card shows a leaf icon."}{" "}
-                    A square photo works best.
+                        ? t("ca.defaultPhoto")
+                        : t("ca.noPhoto")}{" "}
+                    {t("ca.square")}
                   </p>
                 </div>
                 <input
@@ -324,16 +326,16 @@ export default function CategoriesPage() {
               </div>
             </div>
             <div className="flex items-center justify-between rounded-xl border border-line p-3">
-              <span className="text-sm font-medium text-ink">Visible on the website</span>
-              <Toggle checked={editing.is_active} onChange={(v) => set("is_active", v)} label="Category visible" />
+              <span className="text-sm font-medium text-ink">{t("ca.visible")}</span>
+              <Toggle checked={editing.is_active} onChange={(v) => set("is_active", v)} label={t("ca.catVisible")} />
             </div>
             {formError && <Notice tone="error">{formError}</Notice>}
             <div className="flex justify-end gap-2 border-t border-line pt-4">
               <button type="button" onClick={() => setEditing(null)} className="rounded-xl px-4 py-2.5 text-sm font-semibold text-ink-muted hover:bg-surface-2">
-                Cancel
+                {t("common.cancel")}
               </button>
               <button type="submit" disabled={saving || uploading} className="flex items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-on-brand shadow-card hover:bg-brand-hover disabled:opacity-60">
-                {saving && <Spinner />} Save
+                {saving && <Spinner />} {t("common.save")}
               </button>
             </div>
           </form>

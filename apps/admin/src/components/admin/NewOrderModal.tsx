@@ -8,10 +8,13 @@ import { DietMark } from "@shared/components/ui/DietMark";
 import { Modal } from "@shared/components/ui/Modal";
 import type { CategoryRow, MenuItemRow, OrderRow, VariantRow } from "@/lib/admin/types";
 import { cn, formatINR } from "@shared/lib/format";
-import { apiGet, apiPost } from "@/lib/api";
+import { ApiError, apiGet, apiPost } from "@/lib/api";
 import type { CounterOffer } from "@/app/api/admin/pos-menu/route";
 import { CHARGE_TYPES, MAX_CHARGE_AMOUNT, MAX_CHARGES, counterTotals, type ChargeType } from "@/lib/admin/billing";
 import { BackdateField, backdateValue, noBackdate } from "@/components/admin/BackdateField";
+import { useT } from "@/lib/i18n/I18nProvider";
+import type { Translator } from "@/lib/i18n/translate";
+import type { MessageKey } from "@/lib/i18n/en";
 
 /**
  * Spicy Garden's ManualOrderModal (admin "New order"): staff take a counter,
@@ -44,16 +47,16 @@ interface Override {
   price_override: number | null;
 }
 
-const TYPES: { id: OrderType; label: string; icon: typeof Store }[] = [
-  { id: "dine-in", label: "Dine-in", icon: UtensilsCrossed },
-  { id: "takeaway", label: "Takeaway", icon: ShoppingBag },
-  { id: "delivery", label: "Delivery", icon: Bike },
+const TYPES: { id: OrderType; label: MessageKey; icon: typeof Store }[] = [
+  { id: "dine-in", label: "orderType.dine-in", icon: UtensilsCrossed },
+  { id: "takeaway", label: "orderType.takeaway", icon: ShoppingBag },
+  { id: "delivery", label: "orderType.delivery", icon: Bike },
 ];
 
-const PAY_MODES: { id: PayMode; label: string }[] = [
-  { id: "cash", label: "Cash" },
-  { id: "upi", label: "UPI" },
-  { id: "card", label: "Card" },
+const PAY_MODES: { id: PayMode; label: MessageKey }[] = [
+  { id: "cash", label: "payMode.cash" },
+  { id: "upi", label: "payMode.upi" },
+  { id: "card", label: "payMode.card" },
 ];
 
 /** The same amount the database works out for an offer (percentage capped by max_discount, or flat). */
@@ -63,14 +66,14 @@ export function counterOfferDiscount(o: CounterOffer, subtotal: number): number 
   return Math.max(0, Math.min(d, subtotal));
 }
 
-const offerLabel = (o: CounterOffer) =>
+const offerLabel = (t: Translator, o: CounterOffer) =>
   [
     o.title,
     o.discount_type === "percentage"
-      ? `${o.discount_value}% off${o.max_discount !== null ? ` (up to ${formatINR(o.max_discount)})` : ""}`
-      : `${formatINR(o.discount_value)} off`,
-    o.min_order_amount > 0 ? `min ${formatINR(o.min_order_amount)}` : null,
-    o.coupon_code ? `code ${o.coupon_code}` : null,
+      ? t("no.percentOff", { value: o.discount_value }) + (o.max_discount !== null ? t("no.upTo", { amount: formatINR(o.max_discount) }) : "")
+      : t("no.amountOff", { amount: formatINR(o.discount_value) }),
+    o.min_order_amount > 0 ? t("no.min", { amount: formatINR(o.min_order_amount) }) : null,
+    o.coupon_code ? t("no.code", { code: o.coupon_code }) : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -90,29 +93,61 @@ export function canEditOrder(o: OrderRow): boolean {
   );
 }
 
+/**
+ * What "Edit order" shows and saves. Two copies of an order that agree here differ only
+ * in what the edit leaves alone (its status, payments received), so an edit opened on
+ * the older copy may be saved over the newer one.
+ */
+function editableContent(o: OrderRow): string {
+  const a = o.attributes ?? {};
+  return JSON.stringify([
+    o.order_type, o.customer_name, o.customer_phone, o.delivery_address, o.notes, o.payment_mode,
+    o.offer_id ?? null, Number(o.subtotal), Number(o.discount_amount), Number(o.total),
+    a.table ?? null, a.discount_type ?? null, a.discount_value ?? null, a.discount_reason ?? null,
+    a.extra_charges ?? null, a.gst ?? null, a.invoice_no ?? null,
+    (o.order_items ?? []).map((i) => [i.item_id ?? null, i.variant_id ?? null, i.quantity]),
+  ]);
+}
+
+/**
+ * The order an open edit window saves against. When someone else only moved the order
+ * along (e.g. "Start preparing") or took a payment, the edit carries on with the newer
+ * version; when they changed the dishes or the bill, the old version stays and the
+ * database refuses the save, so nobody's change is lost.
+ */
+export function editTarget(opened: OrderRow, latest: OrderRow | undefined): OrderRow {
+  if (!latest || latest.version == null || latest.version === opened.version) return opened;
+  return editableContent(latest) === editableContent(opened) ? { ...opened, version: latest.version } : opened;
+}
+
 export function NewOrderModal({
   open,
   onClose,
   onCreated,
+  onOrderChanged,
   edit,
 }: {
   open: boolean;
   onClose: () => void;
   onCreated: (ref: string, edited?: boolean) => void;
+  /** An edit was refused because the order changed meanwhile: load the latest orders */
+  onOrderChanged?: () => void;
   /** Edit this order instead of making a new one */
   edit?: OrderRow | null;
 }) {
   return (
     <Modal open={open} onClose={onClose} labelledBy="new-order-title" size="2xl" flush>
-      {open && <NewOrderForm key={edit?.id ?? "new"} onClose={onClose} onCreated={onCreated} edit={edit ?? null} />}
+      {open && <NewOrderForm key={edit?.id ?? "new"} onClose={onClose} onCreated={onCreated} onOrderChanged={onOrderChanged} edit={edit ?? null} />}
     </Modal>
   );
 }
 
 const realPhone = (p: string | null | undefined) => (p && !/^0+$/.test(p) ? p : "");
 
-function NewOrderForm({ onClose, onCreated, edit }: { onClose: () => void; onCreated: (ref: string, edited?: boolean) => void; edit: OrderRow | null }) {
+function NewOrderForm({ onClose, onCreated, onOrderChanged, edit }: { onClose: () => void; onCreated: (ref: string, edited?: boolean) => void; onOrderChanged?: () => void; edit: OrderRow | null }) {
   const { isManager, branch, billing } = useAdmin();
+  const t = useT();
+  const chargeLabel = (type: ChargeType) => t.dyn(`charge.${type}`, CHARGE_TYPES.find((c) => c.value === type)?.label ?? type);
   const ea = edit?.attributes ?? {};
 
   // Menu
@@ -294,21 +329,21 @@ function NewOrderForm({ onClose, onCreated, edit }: { onClose: () => void; onCre
     e.preventDefault();
     setError(null);
     const digits = phone.replace(/\D/g, "");
-    if (!lines.length) return setError("Add at least one dish.");
-    if (digits && !/^[6-9]\d{9}$/.test(digits.slice(-10))) return setError("Enter a valid 10-digit mobile number, or leave it empty.");
-    if (type === "delivery" && !digits) return setError("A phone number is needed for delivery.");
-    if (type === "delivery" && address.trim().length < 5) return setError("Enter the delivery address.");
-    if (discType !== "none" && (discNum <= 0 || (discType === "percentage" && discNum > 100))) return setError("Enter a valid discount.");
-    if (discType !== "none" && !discReason.trim()) return setError("Give a reason for the discount.");
+    if (!lines.length) return setError(t("no.errNoDish"));
+    if (digits && !/^[6-9]\d{9}$/.test(digits.slice(-10))) return setError(t("no.errPhone"));
+    if (type === "delivery" && !digits) return setError(t("no.errDeliveryPhone"));
+    if (type === "delivery" && address.trim().length < 5) return setError(t("no.errAddress"));
+    if (discType !== "none" && (discNum <= 0 || (discType === "percentage" && discNum > 100))) return setError(t("no.errDiscount"));
+    if (discType !== "none" && !discReason.trim()) return setError(t("no.errDiscountReason"));
     for (const c of charges) {
       const amt = Number(c.amount);
-      if (c.type === "other" && !c.label.trim()) return setError('Describe the "Other" charge (e.g. Corkage).');
-      if (!(amt > 0) || amt > MAX_CHARGE_AMOUNT) return setError(`Enter an amount for each extra charge (up to ${formatINR(MAX_CHARGE_AMOUNT)}).`);
+      if (c.type === "other" && !c.label.trim()) return setError(t("no.errOtherCharge"));
+      if (!(amt > 0) || amt > MAX_CHARGE_AMOUNT) return setError(t("no.errChargeAmount", { amount: formatINR(MAX_CHARGE_AMOUNT) }));
     }
     // Staff may keep the discount a manager already gave on an edited order (the database checks it)
     const keptDiscount = !!edit && discType === ea.discount_type && discNum === Number(ea.discount_value);
     if (discType !== "none" && !isManager && !keptDiscount && manualDiscount > Math.round(subtotal * staffDiscLimit) / 100)
-      return setError(`You can give at most ${staffDiscLimit}% off. Ask a manager for a bigger discount.`);
+      return setError(t("no.errStaffLimit", { limit: staffDiscLimit }));
     const when = backdateValue(canBackdate ? backdate : { ...backdate, on: false });
     if (!when.ok) return setError(when.error);
 
@@ -334,8 +369,15 @@ function NewOrderForm({ onClose, onCreated, edit }: { onClose: () => void; onCre
         onCreated(res.order_ref, true);
         onClose();
       } catch (err) {
+        if (err instanceof ApiError && err.code === "ORDER_CHANGED") {
+          // Someone else changed the order since this window opened: load the latest copy.
+          // A status change or payment lets the next Save through (see editTarget).
+          onOrderChanged?.();
+          setError(t("no.errOrderChanged"));
+          return;
+        }
         const msg = errorText(err);
-        setError(/update_staff_order_v1|could not find the function/i.test(msg) ? "Editing orders needs a database update (migration 0033). Ask the owner to run it." : msg);
+        setError(/update_staff_order_v1|could not find the function/i.test(msg) ? t("no.errEditMigration") : msg);
       } finally {
         setSaving(false);
       }
@@ -355,15 +397,13 @@ function NewOrderForm({ onClose, onCreated, edit }: { onClose: () => void; onCre
       });
       // Before migration 0013 the database ignores charges and GST: say so instead of failing silently
       if ((charges.length > 0 || (gstAllowed && gst)) && res.charges === undefined) {
-        window.alert(
-          `Order ${res.order_ref} was created WITHOUT the extra charges and GST: the database needs an update (migration 0013). Ask the owner to run it.`
-        );
+        window.alert(t("no.noChargesAlert", { ref: res.order_ref }));
       }
       onCreated(res.order_ref);
       onClose();
     } catch (err) {
       const msg = errorText(err);
-      setError(/create_staff_order_v1|could not find the function/i.test(msg) ? "Creating orders needs a database update (migration 0008). Ask the owner to run it." : msg);
+      setError(/create_staff_order_v1|could not find the function/i.test(msg) ? t("no.errCreateMigration") : msg);
       idemKey.current = newKey();
     } finally {
       setSaving(false);
@@ -377,25 +417,25 @@ function NewOrderForm({ onClose, onCreated, edit }: { onClose: () => void; onCre
     <form onSubmit={submit} className="flex max-h-[92dvh] min-h-0 w-full min-w-0 flex-col">
       <header className="border-b border-line px-4 py-3.5 pr-14 sm:px-5">
         <h2 id="new-order-title" className="font-display text-lg font-bold text-ink">
-          {edit ? `Edit order ${edit.order_ref}` : "New order"}
+          {edit ? t("no.editTitle", { ref: edit.order_ref }) : t("no.newTitle")}
         </h2>
         <p className="text-xs text-ink-muted">
           {edit
-            ? "Change dishes, quantities or details. Prices are worked out again from the menu. Once the bill is generated the order can't be edited."
-            : `For counter, phone and table orders at ${branch.name}. It appears in Orders like any website order.`}
+            ? t("no.editHint")
+            : t("no.newHint", { branch: branch.name })}
         </p>
       </header>
 
       <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] overflow-y-auto md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] md:overflow-hidden">
         {/* Menu */}
-        <section aria-label="Menu" className="flex min-h-0 min-w-0 flex-col border-line md:border-r">
+        <section aria-label={t("no.menu")} className="flex min-h-0 min-w-0 flex-col border-line md:border-r">
           <div className="space-y-2 border-b border-line p-3">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-subtle" aria-hidden />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Dish name or number…" aria-label="Search dishes by name or number" className={cn(inputClass, "pl-9")} />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("no.searchPlaceholder")} aria-label={t("no.searchLabel")} className={cn(inputClass, "pl-9")} />
             </div>
             <div className="flex gap-1.5 overflow-x-auto pb-1">
-              {[{ id: "all", name: "All" }, ...cats].map((c) => (
+              {[{ id: "all", name: t("common.all") }, ...cats].map((c) => (
                 <button
                   key={c.id}
                   type="button"
@@ -415,9 +455,9 @@ function NewOrderForm({ onClose, onCreated, edit }: { onClose: () => void; onCre
             {loadError ? (
               <Notice tone="error">{loadError}</Notice>
             ) : !items ? (
-              <Loading label="Loading the menu…" />
+              <Loading label={t("no.loadingMenu")} />
             ) : shown.length === 0 ? (
-              <p className="py-8 text-center text-sm text-ink-muted">No dishes match.</p>
+              <p className="py-8 text-center text-sm text-ink-muted">{t("no.noMatch")}</p>
             ) : (
               <ul className="space-y-1.5">
                 {shown.map((item) => {
@@ -430,7 +470,7 @@ function NewOrderForm({ onClose, onCreated, edit }: { onClose: () => void; onCre
                           <DietMark diet={item.diet} size="sm" />
                           {item.item_no && <span className="shrink-0 font-mono text-[11px] font-bold text-ink-subtle">#{item.item_no}</span>}
                           <span className="truncate text-sm font-semibold text-ink">{item.name}</span>
-                          {soldOut && <span className="shrink-0 rounded-md bg-danger-soft px-1.5 py-0.5 text-[10px] font-bold text-danger-ink">Sold out</span>}
+                          {soldOut && <span className="shrink-0 rounded-md bg-danger-soft px-1.5 py-0.5 text-[10px] font-bold text-danger-ink">{t("no.soldOut")}</span>}
                         </div>
                         {variants.length === 0 && (
                           <button
@@ -467,14 +507,14 @@ function NewOrderForm({ onClose, onCreated, edit }: { onClose: () => void; onCre
         </section>
 
         {/* Ticket */}
-        <section aria-label="Order details" className="flex min-h-0 min-w-0 flex-col bg-surface-2/50">
+        <section aria-label={t("no.details")} className="flex min-h-0 min-w-0 flex-col bg-surface-2/50">
           <div className="flex-1 space-y-4 p-3 md:overflow-y-auto">
             <div>
               <p className="mb-1.5 text-xs font-semibold text-ink-muted">
-                Items {count > 0 && <span className="text-ink-subtle">({count})</span>}
+                {t("no.items")} {count > 0 && <span className="text-ink-subtle">({count})</span>}
               </p>
               {lines.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-line p-4 text-center text-xs text-ink-subtle">Tap dishes on the left to add them.</p>
+                <p className="rounded-xl border border-dashed border-line p-4 text-center text-xs text-ink-subtle">{t("no.tapToAdd")}</p>
               ) : (
                 <ul className="space-y-1.5">
                   {lines.map((l) => (
@@ -488,11 +528,11 @@ function NewOrderForm({ onClose, onCreated, edit }: { onClose: () => void; onCre
                         <p className="text-[11px] tabular-nums text-ink-subtle">{formatINR(l.unitPrice * l.quantity)}</p>
                       </div>
                       <div className="flex items-center rounded-lg border border-line">
-                        <button type="button" onClick={() => setQty(l.key, l.quantity - 1)} aria-label={`One less ${l.name}`} className="p-1.5 text-ink-muted hover:text-ink">
+                        <button type="button" onClick={() => setQty(l.key, l.quantity - 1)} aria-label={t("no.oneLess", { name: l.name })} className="p-1.5 text-ink-muted hover:text-ink">
                           {l.quantity === 1 ? <Trash2 className="size-3.5" aria-hidden /> : <Minus className="size-3.5" aria-hidden />}
                         </button>
                         <span className="w-6 text-center text-xs font-bold tabular-nums">{l.quantity}</span>
-                        <button type="button" onClick={() => setQty(l.key, l.quantity + 1)} aria-label={`One more ${l.name}`} className="p-1.5 text-ink-muted hover:text-ink">
+                        <button type="button" onClick={() => setQty(l.key, l.quantity + 1)} aria-label={t("no.oneMore", { name: l.name })} className="p-1.5 text-ink-muted hover:text-ink">
                           <Plus className="size-3.5" aria-hidden />
                         </button>
                       </div>
@@ -503,11 +543,11 @@ function NewOrderForm({ onClose, onCreated, edit }: { onClose: () => void; onCre
             </div>
 
             <div>
-              <p className="mb-1.5 text-xs font-semibold text-ink-muted">Service</p>
+              <p className="mb-1.5 text-xs font-semibold text-ink-muted">{t("no.service")}</p>
               <div className="grid grid-cols-3 gap-1 rounded-xl border border-line bg-surface p-1">
                 {TYPES.map(({ id, label, icon: Icon }) => (
                   <button key={id} type="button" aria-pressed={type === id} onClick={() => setType(id)} className={seg(type === id)}>
-                    <Icon className="size-3.5" aria-hidden /> {label}
+                    <Icon className="size-3.5" aria-hidden /> {t(label)}
                   </button>
                 ))}
               </div>
@@ -516,51 +556,51 @@ function NewOrderForm({ onClose, onCreated, edit }: { onClose: () => void; onCre
             <div className="grid grid-cols-2 gap-2">
               {type === "dine-in" && (
                 <label className="col-span-2 block text-xs font-semibold text-ink-muted">
-                  Table
-                  <input value={table} onChange={(e) => setTable(e.target.value)} maxLength={30} placeholder="e.g. T4" className={cn(inputClass, "mt-1")} />
+                  {t("no.table")}
+                  <input value={table} onChange={(e) => setTable(e.target.value)} maxLength={30} placeholder={t("no.tablePlaceholder")} className={cn(inputClass, "mt-1")} />
                 </label>
               )}
               <label className="block text-xs font-semibold text-ink-muted">
-                Customer name
-                <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Optional" className={cn(inputClass, "mt-1")} />
+                {t("no.customerName")}
+                <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder={t("no.optional")} className={cn(inputClass, "mt-1")} />
               </label>
               <label className="block text-xs font-semibold text-ink-muted">
-                Phone {type !== "delivery" && <span className="font-normal text-ink-subtle">(optional)</span>}
-                <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" maxLength={14} placeholder="10-digit mobile" className={cn(inputClass, "mt-1")} />
+                {t("no.phone")} {type !== "delivery" && <span className="font-normal text-ink-subtle">{t("no.optionalParen")}</span>}
+                <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" maxLength={14} placeholder={t("no.phonePlaceholder")} className={cn(inputClass, "mt-1")} />
               </label>
               {type === "delivery" && (
                 <label className="col-span-2 block text-xs font-semibold text-ink-muted">
-                  Delivery address
+                  {t("no.deliveryAddress")}
                   <textarea value={address} onChange={(e) => setAddress(e.target.value)} maxLength={300} rows={2} className={cn(inputClass, "mt-1 resize-none")} />
                 </label>
               )}
               <label className="col-span-2 block text-xs font-semibold text-ink-muted">
-                Kitchen notes <span className="font-normal text-ink-subtle">(optional)</span>
-                <input value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} placeholder="Less spicy, no onion…" className={cn(inputClass, "mt-1")} />
+                {t("no.kitchenNotes")} <span className="font-normal text-ink-subtle">{t("no.optionalParen")}</span>
+                <input value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} placeholder={t("no.notesPlaceholder")} className={cn(inputClass, "mt-1")} />
               </label>
             </div>
 
             {!edit && (
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <p className="mb-1.5 text-xs font-semibold text-ink-muted">Start as</p>
+                <p className="mb-1.5 text-xs font-semibold text-ink-muted">{t("no.startAs")}</p>
                 <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1">
                   <button type="button" aria-pressed={confirmed} onClick={() => setConfirmed(true)} className={seg(confirmed)}>
-                    Confirmed
+                    {t("status.confirmed")}
                   </button>
                   <button type="button" aria-pressed={!confirmed} onClick={() => setConfirmed(false)} className={seg(!confirmed)}>
-                    New
+                    {t("status.pending")}
                   </button>
                 </div>
               </div>
               <div>
-                <p className="mb-1.5 text-xs font-semibold text-ink-muted">Bill</p>
+                <p className="mb-1.5 text-xs font-semibold text-ink-muted">{t("no.bill")}</p>
                 <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1">
                   <button type="button" aria-pressed={!paid} onClick={() => setPaid(false)} className={seg(!paid)}>
-                    Unpaid
+                    {t("payStatus.unpaid")}
                   </button>
                   <button type="button" aria-pressed={paid} onClick={() => setPaid(true)} className={seg(paid)}>
-                    Paid
+                    {t("payStatus.paid")}
                   </button>
                 </div>
               </div>
@@ -571,11 +611,11 @@ function NewOrderForm({ onClose, onCreated, edit }: { onClose: () => void; onCre
             {/* The payment mode is asked only when the bill is paid now; otherwise when it is marked paid */}
             {!edit && paid && (
             <div>
-              <p className="mb-1.5 text-xs font-semibold text-ink-muted">Paid by</p>
+              <p className="mb-1.5 text-xs font-semibold text-ink-muted">{t("no.paidBy")}</p>
               <div className="grid grid-cols-3 gap-1 rounded-xl border border-line bg-surface p-1">
                 {PAY_MODES.map((m) => (
                   <button key={m.id} type="button" aria-pressed={payMode === m.id} onClick={() => setPayMode(m.id)} className={seg(payMode === m.id)}>
-                    {m.label}
+                    {t(m.label)}
                   </button>
                 ))}
               </div>
@@ -586,25 +626,25 @@ function NewOrderForm({ onClose, onCreated, edit }: { onClose: () => void; onCre
               <BackdateField
                 value={backdate}
                 onChange={setBackdate}
-                note={offers.length > 0 ? "Running offers can't be applied to an order for an earlier time; give a discount instead." : undefined}
+                note={offers.length > 0 ? t("no.backdateNote") : undefined}
               />
             )}
 
             {offers.length > 0 && !backdate.on && (
               <div>
                 <label htmlFor="counter-offer" className="mb-1.5 block text-xs font-semibold text-ink-muted">
-                  Offer
+                  {t("no.offer")}
                 </label>
                 <select id="counter-offer" value={offer?.id ?? ""} onChange={(e) => chooseOffer(e.target.value)} className={inputClass}>
-                  <option value="">No offer</option>
+                  <option value="">{t("no.noOffer")}</option>
                   {offers.map((o) => (
                     <option key={o.id} value={o.id}>
-                      {offerLabel(o)}
+                      {offerLabel(t, o)}
                     </option>
                   ))}
                 </select>
                 {offer && offerShort > 0 && subtotal > 0 && (
-                  <p className="mt-1 text-[11px] text-ink-subtle">Add {formatINR(offerShort)} more to apply this offer.</p>
+                  <p className="mt-1 text-[11px] text-ink-subtle">{t("no.addMore", { amount: formatINR(offerShort) })}</p>
                 )}
               </div>
             )}
@@ -612,18 +652,18 @@ function NewOrderForm({ onClose, onCreated, edit }: { onClose: () => void; onCre
             {canDiscount ? (
               <div>
                 <p className="mb-1.5 text-xs font-semibold text-ink-muted">
-                  Discount{!isManager && <span className="font-normal text-ink-subtle"> · up to {staffDiscLimit}% of the bill</span>}
+                  {t("no.discount")}{!isManager && <span className="font-normal text-ink-subtle">{t("no.upToPercent", { limit: staffDiscLimit })}</span>}
                 </p>
                 <div className="grid grid-cols-3 gap-1 rounded-xl border border-line bg-surface p-1">
                   {(
                     [
-                      ["none", "None"],
-                      ["flat", "₹ off"],
-                      ["percentage", "% off"],
+                      ["none", "no.discNone"],
+                      ["flat", "no.discFlat"],
+                      ["percentage", "no.discPercent"],
                     ] as const
                   ).map(([id, label]) => (
                     <button key={id} type="button" aria-pressed={discType === id} onClick={() => chooseDiscType(id)} className={seg(discType === id)}>
-                      {label}
+                      {t(label)}
                     </button>
                   ))}
                 </div>
@@ -634,29 +674,29 @@ function NewOrderForm({ onClose, onCreated, edit }: { onClose: () => void; onCre
                       onChange={(e) => setDiscValue(e.target.value.replace(/[^\d.]/g, ""))}
                       inputMode="decimal"
                       placeholder={discType === "flat" ? "₹" : "%"}
-                      aria-label={discType === "flat" ? "Discount in rupees" : "Discount percent"}
+                      aria-label={discType === "flat" ? t("no.discRupees") : t("no.discPercentLabel")}
                       className={inputClass}
                     />
-                    <input value={discReason} onChange={(e) => setDiscReason(e.target.value)} maxLength={120} placeholder="Reason (regular, complaint…)" aria-label="Discount reason" className={inputClass} />
+                    <input value={discReason} onChange={(e) => setDiscReason(e.target.value)} maxLength={120} placeholder={t("no.discReason")} aria-label={t("no.discReasonLabel")} className={inputClass} />
                   </div>
                 )}
               </div>
             ) : (
-              <p className="text-[11px] text-ink-subtle">Discounts can be given by a manager.</p>
+              <p className="text-[11px] text-ink-subtle">{t("no.managerDiscount")}</p>
             )}
 
             {/* Extra charges */}
             <div>
               <div className="mb-1.5 flex items-center justify-between">
-                <p className="text-xs font-semibold text-ink-muted">Extra charges</p>
+                <p className="text-xs font-semibold text-ink-muted">{t("no.extraCharges")}</p>
                 {charges.length < MAX_CHARGES && (
                   <button type="button" onClick={addCharge} className="flex items-center gap-1 text-xs font-semibold text-brand-text hover:underline">
-                    <Plus className="size-3.5" aria-hidden /> Add charge
+                    <Plus className="size-3.5" aria-hidden /> {t("no.addCharge")}
                   </button>
                 )}
               </div>
               {charges.length === 0 ? (
-                <p className="text-[11px] text-ink-subtle">Delivery, packaging, service or any other charge.</p>
+                <p className="text-[11px] text-ink-subtle">{t("no.chargesHint")}</p>
               ) : (
                 <ul className="space-y-2">
                   {charges.map((c) => (
@@ -664,12 +704,12 @@ function NewOrderForm({ onClose, onCreated, edit }: { onClose: () => void; onCre
                       <select
                         value={c.type}
                         onChange={(e) => updateCharge(c.id, { type: e.target.value as ChargeType })}
-                        aria-label="Charge type"
+                        aria-label={t("no.chargeType")}
                         className={inputClass}
                       >
-                        {CHARGE_TYPES.map((t) => (
-                          <option key={t.value} value={t.value}>
-                            {t.label}
+                        {CHARGE_TYPES.map((ct) => (
+                          <option key={ct.value} value={ct.value}>
+                            {chargeLabel(ct.value)}
                           </option>
                         ))}
                       </select>
@@ -678,13 +718,13 @@ function NewOrderForm({ onClose, onCreated, edit }: { onClose: () => void; onCre
                         onChange={(e) => updateCharge(c.id, { amount: e.target.value.replace(/[^\d.]/g, "") })}
                         inputMode="decimal"
                         placeholder="₹"
-                        aria-label="Charge amount in rupees"
+                        aria-label={t("no.chargeAmount")}
                         className={inputClass}
                       />
                       <button
                         type="button"
                         onClick={() => setCharges((list) => list.filter((x) => x.id !== c.id))}
-                        aria-label="Remove charge"
+                        aria-label={t("no.removeCharge")}
                         className="rounded-xl p-2 text-ink-subtle transition hover:bg-danger-soft hover:text-danger-ink"
                       >
                         <Trash2 className="size-4" aria-hidden />
@@ -694,8 +734,8 @@ function NewOrderForm({ onClose, onCreated, edit }: { onClose: () => void; onCre
                           value={c.label}
                           onChange={(e) => updateCharge(c.id, { label: e.target.value })}
                           maxLength={40}
-                          placeholder="What is it for? (e.g. Corkage)"
-                          aria-label="Other charge description"
+                          placeholder={t("no.otherPlaceholder")}
+                          aria-label={t("no.otherLabel")}
                           className={cn(inputClass, "col-span-3")}
                         />
                       )}
@@ -708,21 +748,21 @@ function NewOrderForm({ onClose, onCreated, edit }: { onClose: () => void; onCre
             {/* GST: with tax-inclusive prices the bill gets its GST lines on "Generate bill" (or here), the total never changes */}
             {noGstin ? (
               <p className="rounded-xl border border-line bg-surface p-2.5 text-xs text-ink-subtle">
-                <span className="block font-semibold text-ink">No GST on this bill</span>
-                GST can be charged once the owner adds the outlet&apos;s GSTIN in Payments &amp; GST.
+                <span className="block font-semibold text-ink">{t("no.noGst")}</span>
+                {t("no.noGstHint")}
               </p>
             ) : billing.gstInclusive && billing.invoiceOnDemand ? (
               <p className="rounded-xl border border-line bg-surface p-2.5 text-xs text-ink-subtle">
-                <span className="block font-semibold text-ink">Prices include GST</span>
-                Press <strong>Generate bill</strong> on the order to issue the tax invoice (CGST 2.5% + SGST 2.5% shown inside the total).
+                <span className="block font-semibold text-ink">{t("no.pricesInclGst")}</span>
+                {t("no.pressGenerate")} <strong>{t("no.generateBill")}</strong> {t("no.pressGenerateRest")}
               </p>
             ) : (
             <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-surface p-2.5">
               <input type="checkbox" checked={gst} onChange={(e) => setGst(e.target.checked)} className="mt-0.5 size-4 accent-[var(--color-brand)]" />
               <span className="text-xs">
-                <span className="block font-semibold text-ink">{billing.gstInclusive ? "Show GST on this bill" : "Add GST to this bill"}</span>
+                <span className="block font-semibold text-ink">{billing.gstInclusive ? t("no.showGst") : t("no.addGst")}</span>
                 <span className="text-ink-subtle">
-                  {billing.gstInclusive ? "CGST 2.5% + SGST 2.5%, included in the prices (the total stays the same)" : "CGST 2.5% + SGST 2.5%, shown on the printed bill"}
+                  {billing.gstInclusive ? t("no.gstInclHint") : t("no.gstAddHint")}
                 </span>
               </span>
             </label>
@@ -733,19 +773,19 @@ function NewOrderForm({ onClose, onCreated, edit }: { onClose: () => void; onCre
           <div className="space-y-2 border-t border-line bg-surface p-3">
             <dl className="space-y-0.5 text-xs">
               <div className="flex justify-between text-ink-muted">
-                <dt>Subtotal</dt>
+                <dt>{t("common.subtotal")}</dt>
                 <dd className="tabular-nums">{formatINR(subtotal)}</dd>
               </div>
               {discount > 0 && (
                 <div className="flex justify-between text-success-ink">
-                  <dt>{offerApplies && offer ? `Offer (${offer.title})` : "Discount"}</dt>
+                  <dt>{offerApplies && offer ? t("no.offerLine", { title: offer.title }) : t("no.discount")}</dt>
                   <dd className="tabular-nums">−{formatINR(discount)}</dd>
                 </div>
               )}
               {charges.map((c) =>
                 Number(c.amount) > 0 ? (
                   <div key={c.id} className="flex justify-between text-ink-muted">
-                    <dt>{c.type === "other" ? c.label.trim() || "Other charge" : CHARGE_TYPES.find((t) => t.value === c.type)?.label}</dt>
+                    <dt>{c.type === "other" ? c.label.trim() || t("charge.otherCharge") : chargeLabel(c.type)}</dt>
                     <dd className="tabular-nums">{formatINR(Number(c.amount))}</dd>
                   </div>
                 ) : null
@@ -754,29 +794,29 @@ function NewOrderForm({ onClose, onCreated, edit }: { onClose: () => void; onCre
                 <>
                   {billing.gstInclusive && (
                     <div className="flex justify-between text-ink-muted">
-                      <dt>Taxable value</dt>
+                      <dt>{t("no.taxable")}</dt>
                       <dd className="tabular-nums">{formatINR(totals.taxable)}</dd>
                     </div>
                   )}
                   <div className="flex justify-between text-ink-muted">
-                    <dt>CGST 2.5%{billing.gstInclusive ? " (incl.)" : ""}</dt>
+                    <dt>CGST 2.5%{billing.gstInclusive ? t("no.incl") : ""}</dt>
                     <dd className="tabular-nums">{formatINR(totals.cgst)}</dd>
                   </div>
                   <div className="flex justify-between text-ink-muted">
-                    <dt>SGST 2.5%{billing.gstInclusive ? " (incl.)" : ""}</dt>
+                    <dt>SGST 2.5%{billing.gstInclusive ? t("no.incl") : ""}</dt>
                     <dd className="tabular-nums">{formatINR(totals.sgst)}</dd>
                   </div>
                 </>
               ) : (
                 taxAmt > 0 && (
                   <div className="flex justify-between text-ink-muted">
-                    <dt>Tax</dt>
+                    <dt>{t("no.tax")}</dt>
                     <dd className="tabular-nums">{formatINR(taxAmt)}</dd>
                   </div>
                 )
               )}
               <div className="flex justify-between pt-1 text-base font-extrabold text-ink">
-                <dt>Total</dt>
+                <dt>{t("common.total")}</dt>
                 <dd className="tabular-nums">{formatINR(total)}</dd>
               </div>
             </dl>
@@ -787,7 +827,7 @@ function NewOrderForm({ onClose, onCreated, edit }: { onClose: () => void; onCre
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-on-brand shadow-card transition hover:bg-brand-hover disabled:opacity-50"
             >
               {saving ? <Spinner className="size-4" /> : <Check className="size-4" aria-hidden />}
-              {edit ? `Save changes · ${formatINR(total)}` : paid ? `Create order · ${formatINR(total)} paid` : `Create order · ${formatINR(total)}`}
+              {edit ? t("no.saveChanges", { amount: formatINR(total) }) : paid ? t("no.createPaid", { amount: formatINR(total) }) : t("no.create", { amount: formatINR(total) })}
             </button>
           </div>
         </section>

@@ -8,6 +8,8 @@ import { downloadCsv, toCsv } from "@/lib/admin/csv";
 import { fmtDateTime, istDateKey } from "@/lib/admin/types";
 import { cn } from "@shared/lib/format";
 import { apiGet, apiPost } from "@/lib/api";
+import { useT } from "@/lib/i18n/I18nProvider";
+import { activeTranslator } from "@/lib/i18n/translate";
 
 interface OptinRow {
   id: string;
@@ -61,6 +63,7 @@ type Filter = "all" | "customers" | "bookings" | "subscribed" | "unsubscribed";
  */
 export default function ContactsPage() {
   const { isManager } = useAdmin();
+  const t = useT();
   const [contacts, setContacts] = useState<ContactEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
@@ -80,8 +83,9 @@ export default function ContactsPage() {
     const optins = { data: res.optins, error: res.optins === null };
     const books = { data: res.bookings, error: res.bookings === null };
     // The opt-in and booking tables come from later migrations; without them the list still works
-    const problems = [optins.error && "WhatsApp opt-ins (migration 0006)", books.error && "bookings (migration 0010)"].filter(Boolean);
-    setError(problems.length ? `Couldn't read ${problems.join(" and ")}; those contacts are missing from the list.` : null);
+    const tr = activeTranslator();
+    const problems = [optins.error && tr("ct.optins"), books.error && tr("ct.bookings")].filter(Boolean);
+    setError(problems.length ? tr("ct.missing", { what: problems.join(tr("ct.and")) }) : null);
 
     const byPhone = new Map<string, ContactEntry>();
     const get = (phone: string, seen: string) => {
@@ -158,7 +162,7 @@ export default function ContactsPage() {
   };
 
   const unsubscribe = async (c: ContactEntry) => {
-    if (!c.optin || !window.confirm(`Stop WhatsApp offers for ${c.name ?? c.phone}? Do this when they ask to stop getting messages.`)) return;
+    if (!c.optin || !window.confirm(t("ct.confirmStop", { who: c.name ?? c.phone }))) return;
     setBusyPhone(c.phone);
     try {
       await apiPost("contacts/unsubscribe", { id: c.optin.id });
@@ -171,7 +175,7 @@ export default function ContactsPage() {
   };
 
   const removeOptin = async (c: ContactEntry) => {
-    if (!c.optin || !window.confirm(`Delete ${c.name ?? c.phone}'s WhatsApp opt-in record permanently? Their orders and bookings stay.`)) return;
+    if (!c.optin || !window.confirm(t("ct.confirmDelete", { who: c.name ?? c.phone }))) return;
     setBusyPhone(c.phone);
     try {
       await apiPost("contacts/delete", { id: c.optin.id });
@@ -186,8 +190,8 @@ export default function ContactsPage() {
   return (
     <div>
       <PageHeader
-        title="Contacts"
-        description="Everyone who ordered, booked a table or asked for WhatsApp offers, merged by phone number."
+        title={t("ct.title")}
+        description={t("ct.description")}
         actions={
           isManager && contacts && contacts.length > 0 ? (
             <button
@@ -196,7 +200,7 @@ export default function ContactsPage() {
               disabled={visible.length === 0}
               className="flex items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-on-brand shadow-sm transition hover:bg-brand-hover disabled:opacity-60"
             >
-              <Download className="size-4" aria-hidden /> Export CSV ({visible.length})
+              <Download className="size-4" aria-hidden /> {t("ct.export", { n: visible.length })}
             </button>
           ) : null
         }
@@ -205,28 +209,28 @@ export default function ContactsPage() {
       {!isManager ? (
         <ManagerOnly />
       ) : !contacts ? (
-        <Loading label="Loading contacts…" />
+        <Loading label={t("ct.loading")} />
       ) : (
         <div className="space-y-5">
           {error && <Notice tone="error">{error}</Notice>}
 
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <StatCard label="Contacts" value={stats.total} icon={<Users className="size-4" aria-hidden />} />
-            <StatCard label="Have ordered" value={stats.customers} icon={<ShoppingBag className="size-4" aria-hidden />} tone="accent" />
-            <StatCard label="Have booked" value={stats.bookings} icon={<CalendarCheck className="size-4" aria-hidden />} tone="info" />
-            <StatCard label="WhatsApp offers" value={stats.subscribed} hint="Subscribed" icon={<MessageSquare className="size-4" aria-hidden />} />
+            <StatCard label={t("ct.title")} value={stats.total} icon={<Users className="size-4" aria-hidden />} />
+            <StatCard label={t("ct.haveOrdered")} value={stats.customers} icon={<ShoppingBag className="size-4" aria-hidden />} tone="accent" />
+            <StatCard label={t("ct.haveBooked")} value={stats.bookings} icon={<CalendarCheck className="size-4" aria-hidden />} tone="info" />
+            <StatCard label={t("ct.waOffers")} value={stats.subscribed} hint={t("ct.subscribed")} icon={<MessageSquare className="size-4" aria-hidden />} />
           </div>
 
           <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
             <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter">
+              <div className="flex flex-wrap gap-1.5" role="tablist" aria-label={t("ct.filter")}>
                 {(
                   [
-                    ["all", "All"],
-                    ["customers", "Ordered"],
-                    ["bookings", "Booked"],
-                    ["subscribed", "WhatsApp subscribed"],
-                    ["unsubscribed", "Opted out"],
+                    ["all", "ct.fAll"],
+                    ["customers", "ct.fOrdered"],
+                    ["bookings", "ct.fBooked"],
+                    ["subscribed", "ct.fSubscribed"],
+                    ["unsubscribed", "ct.optedOut"],
                   ] as const
                 ).map(([id, label]) => (
                   <button
@@ -237,20 +241,20 @@ export default function ContactsPage() {
                     onClick={() => setFilter(id)}
                     className={cn("rounded-xl px-3.5 py-2 text-xs font-semibold transition", filter === id ? "bg-brand text-on-brand shadow-sm" : "border border-line bg-surface text-ink-muted hover:text-ink")}
                   >
-                    {label}
+                    {t(label)}
                   </button>
                 ))}
               </div>
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-subtle" aria-hidden />
-                <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name or number" aria-label="Search contacts" className={cn(inputClass, "w-full pl-9 sm:w-64")} />
+                <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("ct.searchPh")} aria-label={t("ct.search")} className={cn(inputClass, "w-full pl-9 sm:w-64")} />
               </div>
             </div>
 
             {visible.length === 0 ? (
               <div className="p-4">
-                <EmptyState icon={<Contact className="size-6" aria-hidden />} title={contacts.length === 0 ? "No contacts yet" : "No matches"}>
-                  {contacts.length === 0 ? "Guests appear here when they order, book a table or ask for WhatsApp offers." : "Try another filter or search."}
+                <EmptyState icon={<Contact className="size-6" aria-hidden />} title={contacts.length === 0 ? t("ct.emptyTitle") : t("ct.noMatches")}>
+                  {contacts.length === 0 ? t("ct.emptyBody") : t("ct.tryAnother")}
                 </EmptyState>
               </div>
             ) : (
@@ -258,22 +262,22 @@ export default function ContactsPage() {
                 <table className="w-full min-w-[880px] text-left text-sm">
                   <thead className="bg-surface-2 text-xs font-semibold text-ink-muted">
                     <tr>
-                      <th scope="col" className="px-4 py-2.5">Name</th>
-                      <th scope="col" className="px-4 py-2.5">Phone</th>
-                      <th scope="col" className="px-4 py-2.5">From</th>
-                      <th scope="col" className="px-4 py-2.5 text-right">Orders</th>
-                      <th scope="col" className="px-4 py-2.5">Last order</th>
-                      <th scope="col" className="px-4 py-2.5 text-right">Bookings</th>
-                      <th scope="col" className="px-4 py-2.5">WhatsApp offers</th>
+                      <th scope="col" className="px-4 py-2.5">{t("ct.name")}</th>
+                      <th scope="col" className="px-4 py-2.5">{t("ct.phone")}</th>
+                      <th scope="col" className="px-4 py-2.5">{t("ct.from")}</th>
+                      <th scope="col" className="px-4 py-2.5 text-right">{t("ct.orders")}</th>
+                      <th scope="col" className="px-4 py-2.5">{t("ct.lastOrder")}</th>
+                      <th scope="col" className="px-4 py-2.5 text-right">{t("ct.bookingsCol")}</th>
+                      <th scope="col" className="px-4 py-2.5">{t("ct.waOffers")}</th>
                       <th scope="col" className="px-4 py-2.5 text-right">
-                        <span className="sr-only">Actions</span>
+                        <span className="sr-only">{t("ct.actions")}</span>
                       </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
                     {visible.map((c) => (
                       <tr key={c.phone} className="align-middle hover:bg-surface-2/60">
-                        <td className="px-4 py-2.5 font-medium text-ink">{c.name ?? <span className="text-ink-subtle">Not given</span>}</td>
+                        <td className="px-4 py-2.5 font-medium text-ink">{c.name ?? <span className="text-ink-subtle">{t("ct.notGiven")}</span>}</td>
                         <td className="px-4 py-2.5 font-mono text-xs tabular-nums text-ink">
                           <a href={`tel:+91${c.phone}`} className="hover:underline">
                             +91 {c.phone.slice(0, 5)} {c.phone.slice(5)}
@@ -281,8 +285,8 @@ export default function ContactsPage() {
                         </td>
                         <td className="px-4 py-2.5">
                           <span className="flex flex-wrap gap-1">
-                            {c.orders > 0 && <Tag tone="accent">Order</Tag>}
-                            {c.bookings > 0 && <Tag tone="info">Booking</Tag>}
+                            {c.orders > 0 && <Tag tone="accent">{t("ct.tagOrder")}</Tag>}
+                            {c.bookings > 0 && <Tag tone="info">{t("ct.tagBooking")}</Tag>}
                             {c.optin && <Tag tone="success">WhatsApp</Tag>}
                           </span>
                         </td>
@@ -292,13 +296,13 @@ export default function ContactsPage() {
                         <td className="px-4 py-2.5">
                           {c.optin ? (
                             <span
-                              title={c.optin.status === "subscribed" ? c.optin.consent_text : c.optin.opted_out_at ? `Opted out ${fmtDateTime(c.optin.opted_out_at)}` : undefined}
+                              title={c.optin.status === "subscribed" ? c.optin.consent_text : c.optin.opted_out_at ? t("ct.optedOutAt", { when: fmtDateTime(c.optin.opted_out_at) }) : undefined}
                               className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", c.optin.status === "subscribed" ? "bg-success-soft text-success-ink" : "bg-surface-2 text-ink-muted")}
                             >
-                              {c.optin.status === "subscribed" ? "Subscribed" : "Opted out"}
+                              {c.optin.status === "subscribed" ? t("ct.subscribed") : t("ct.optedOut")}
                             </span>
                           ) : (
-                            <span className="text-xs text-ink-subtle">Not asked</span>
+                            <span className="text-xs text-ink-subtle">{t("ct.notAsked")}</span>
                           )}
                         </td>
                         <td className="px-4 py-2.5">
@@ -309,8 +313,8 @@ export default function ContactsPage() {
                                   type="button"
                                   onClick={() => void unsubscribe(c)}
                                   disabled={busyPhone === c.phone}
-                                  title="Stop WhatsApp offers (they asked to stop)"
-                                  aria-label={`Stop WhatsApp offers for ${c.name ?? c.phone}`}
+                                  title={t("ct.stopTitle")}
+                                  aria-label={t("ct.stopLabel", { who: c.name ?? c.phone })}
                                   className="rounded-lg p-1.5 text-ink-muted transition hover:bg-surface-2 hover:text-ink disabled:opacity-50"
                                 >
                                   <BellOff className="size-4" aria-hidden />
@@ -320,8 +324,8 @@ export default function ContactsPage() {
                                 type="button"
                                 onClick={() => void removeOptin(c)}
                                 disabled={busyPhone === c.phone}
-                                title="Delete the WhatsApp opt-in record"
-                                aria-label={`Delete ${c.name ?? c.phone}'s WhatsApp opt-in`}
+                                title={t("ct.deleteTitle")}
+                                aria-label={t("ct.deleteLabel", { who: c.name ?? c.phone })}
                                 className="rounded-lg p-1.5 text-ink-muted transition hover:bg-danger-soft hover:text-danger-ink disabled:opacity-50"
                               >
                                 <Trash2 className="size-4" aria-hidden />
@@ -337,8 +341,7 @@ export default function ContactsPage() {
             )}
           </section>
           <p className="text-xs text-ink-subtle">
-            Send WhatsApp offers only to people marked Subscribed: ordering or booking is not consent to marketing. If someone replies STOP, stop their
-            offers here. Each opt-in keeps the exact consent wording they agreed to (hover the status, or see the CSV).
+            {t("ct.footnote")}
           </p>
         </div>
       )}

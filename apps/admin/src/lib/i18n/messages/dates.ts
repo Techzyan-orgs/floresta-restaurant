@@ -1,0 +1,77 @@
+import type { Dict } from "./dict";
+
+/** Date ranges (Orders, Analytics) and "Order taken earlier". */
+export const en = {
+  "range.label": "Date range",
+  "range.today": "Today",
+  "range.yesterday": "Yesterday",
+  "range.7d": "Last 7 days",
+  "range.1m": "Last 1 month",
+  "range.3m": "Last 3 months",
+  "range.6m": "Last 6 months",
+  "range.1y": "Last 1 year",
+  "range.all": "All time",
+  "range.custom": "Custom dates…",
+  "range.fromDate": "From date",
+  "range.toDate": "To date",
+  "range.to": "to",
+  "range.chooseBoth": "Choose both a start and an end date.",
+  "range.endBeforeStart": "The end date can't be before the start date.",
+
+  "backdate.title": "Order taken earlier",
+  "backdate.body": "For an order you're entering late. It's filed under the time below; the time you enter it is kept too.",
+  "backdate.when": "When the order was taken",
+  "backdate.enterTime": "Enter the date and time the order was taken.",
+  "backdate.future": "The order time can't be in the future.",
+  "backdate.tooOld": "An order can be entered for at most {n} days back.",
+} as const;
+
+export const bn: Dict<typeof en> = {
+  "range.label": "তারিখের সীমা",
+  "range.today": "আজ",
+  "range.yesterday": "গতকাল",
+  "range.7d": "গত 7 দিন",
+  "range.1m": "গত 1 মাস",
+  "range.3m": "গত 3 মাস",
+  "range.6m": "গত 6 মাস",
+  "range.1y": "গত 1 বছর",
+  "range.all": "শুরু থেকে",
+  "range.custom": "নিজে তারিখ বাছুন…",
+  "range.fromDate": "শুরুর তারিখ",
+  "range.toDate": "শেষের তারিখ",
+  "range.to": "থেকে",
+  "range.chooseBoth": "শুরু আর শেষ, দুটো তারিখই বাছুন।",
+  "range.endBeforeStart": "শেষের তারিখ শুরুর তারিখের আগে হতে পারে না।",
+
+  "backdate.title": "অর্ডার আগে নেওয়া হয়েছিল",
+  "backdate.body": "দেরিতে লিখছেন এমন অর্ডারের জন্য। নিচের সময়ে অর্ডারটা ধরা হবে; আপনি কখন লিখলেন সেটাও রাখা থাকবে।",
+  "backdate.when": "অর্ডার কখন নেওয়া হয়েছিল",
+  "backdate.enterTime": "অর্ডার নেওয়ার তারিখ আর সময় দিন।",
+  "backdate.future": "অর্ডারের সময় ভবিষ্যতের হতে পারে না।",
+  "backdate.tooOld": "বড়জোর {n} দিন আগের অর্ডার লেখা যায়।",
+};
+
+export const hi: Dict<typeof en> = {
+  "range.label": "तारीख़ की सीमा",
+  "range.today": "आज",
+  "range.yesterday": "कल",
+  "range.7d": "पिछले 7 दिन",
+  "range.1m": "पिछला 1 महीना",
+  "range.3m": "पिछले 3 महीने",
+  "range.6m": "पिछले 6 महीने",
+  "range.1y": "पिछला 1 साल",
+  "range.all": "शुरू से अब तक",
+  "range.custom": "अपनी तारीख़ चुनें…",
+  "range.fromDate": "शुरू की तारीख़",
+  "range.toDate": "आख़िरी तारीख़",
+  "range.to": "से",
+  "range.chooseBoth": "शुरू और आख़िरी, दोनों तारीख़ चुनें।",
+  "range.endBeforeStart": "आख़िरी तारीख़ शुरू की तारीख़ से पहले नहीं हो सकती।",
+
+  "backdate.title": "ऑर्डर पहले लिया गया था",
+  "backdate.body": "देर से लिखे जा रहे ऑर्डर के लिए। ऑर्डर नीचे वाले समय पर दर्ज होगा; आपने कब लिखा, वह भी रहेगा।",
+  "backdate.when": "ऑर्डर कब लिया गया था",
+  "backdate.enterTime": "ऑर्डर लेने की तारीख़ और समय डालें।",
+  "backdate.future": "ऑर्डर का समय आगे का नहीं हो सकता।",
+  "backdate.tooOld": "ज़्यादा से ज़्यादा {n} दिन पुराना ऑर्डर लिखा जा सकता है।",
+};

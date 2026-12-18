@@ -6,7 +6,10 @@ import { useAdmin } from "@/components/admin/AdminProvider";
 import { EmptyState, Loading, Notice, PageHeader, StatCard, errorText, inputClass, useLoader } from "@/components/admin/ui";
 import { WhatsAppIcon } from "@shared/components/ui/WhatsAppIcon";
 import { downloadCsv, toCsv } from "@/lib/admin/csv";
-import { fmtDateTime, istDateKey, timeAgo } from "@/lib/admin/types";
+import { fmtDateTime, istDateKey } from "@/lib/admin/types";
+import { useT } from "@/lib/i18n/I18nProvider";
+import type { MessageKey } from "@/lib/i18n/en";
+import * as L from "@/lib/i18n/labels";
 import { cn } from "@shared/lib/format";
 import { apiGet, apiPost } from "@/lib/api";
 
@@ -30,12 +33,12 @@ interface BookingRow {
 
 type Tab = "requests" | "upcoming" | "today" | "past" | "all";
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: "requests", label: "New requests" },
-  { id: "today", label: "Today" },
-  { id: "upcoming", label: "Upcoming" },
-  { id: "past", label: "Past & closed" },
-  { id: "all", label: "All" },
+const TABS: { id: Tab; label: MessageKey }[] = [
+  { id: "requests", label: "bk.tabRequests" },
+  { id: "today", label: "bk.tabToday" },
+  { id: "upcoming", label: "bk.tabUpcoming" },
+  { id: "past", label: "bk.tabPast" },
+  { id: "all", label: "bk.tabAll" },
 ];
 
 const STATUS_LABEL: Record<Status, string> = {
@@ -73,6 +76,7 @@ const fmtTime = (t: string) => {
  */
 export default function BookingsPage() {
   const { bookingVersion, cafe, isManager } = useAdmin();
+  const t = useT();
   const [rows, setRows] = useState<BookingRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("requests");
@@ -145,7 +149,7 @@ export default function BookingsPage() {
   }
 
   const setStatus = (row: BookingRow, status: Status) => {
-    if ((status === "declined" || status === "cancelled") && !window.confirm(`${status === "declined" ? "Decline" : "Cancel"} booking ${row.booking_ref}? Let the guest know.`)) return;
+    if ((status === "declined" || status === "cancelled") && !window.confirm(t(status === "declined" ? "bk.confirmDecline" : "bk.confirmCancel", { ref: row.booking_ref }))) return;
     void update(row, { status });
   };
 
@@ -179,51 +183,51 @@ export default function BookingsPage() {
   return (
     <div>
       <PageHeader
-        title="Bookings"
-        description="Table and celebration requests from the website. Confirm or decline each one, then call or WhatsApp the guest."
+        title={t("nav.bookings")}
+        description={t("bk.description")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {isManager && (
               <button type="button" onClick={exportCsv} disabled={!visible?.length} className="flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink-muted hover:text-ink disabled:opacity-50">
-                <Download className="size-3.5" aria-hidden /> Export CSV
+                <Download className="size-3.5" aria-hidden /> {t("bk.exportCsv")}
               </button>
             )}
             <button type="button" onClick={() => void load()} className="flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink-muted hover:text-ink">
-              <RefreshCw className="size-3.5" aria-hidden /> Refresh
+              <RefreshCw className="size-3.5" aria-hidden /> {t("common.refresh")}
             </button>
           </div>
         }
       />
 
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="New requests" value={stats.requests} hint="Waiting for a reply" icon={<Inbox className="size-4" />} tone={stats.requests ? "danger" : "brand"} />
-        <StatCard label="Today" value={stats.todayCount} hint={`${stats.todayGuests} guests expected`} icon={<CalendarCheck className="size-4" />} />
-        <StatCard label="Next 7 days" value={stats.week} hint="Confirmed bookings" icon={<CalendarClock className="size-4" />} tone="info" />
-        <StatCard label="Shown" value={visible?.length ?? 0} hint={TABS.find((t) => t.id === tab)?.label} icon={<Users className="size-4" />} tone="accent" />
+        <StatCard label={t("bk.tabRequests")} value={stats.requests} hint={t("bk.waiting")} icon={<Inbox className="size-4" />} tone={stats.requests ? "danger" : "brand"} />
+        <StatCard label={t("bk.tabToday")} value={stats.todayCount} hint={t("bk.guestsExpected", { n: stats.todayGuests })} icon={<CalendarCheck className="size-4" />} />
+        <StatCard label={t("bk.next7")} value={stats.week} hint={t("bk.confirmedBookings")} icon={<CalendarClock className="size-4" />} tone="info" />
+        <StatCard label={t("bk.shown")} value={visible?.length ?? 0} hint={t(TABS.find((tb) => tb.id === tab)?.label ?? "bk.tabAll")} icon={<Users className="size-4" />} tone="accent" />
       </div>
 
       <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Booking view">
-          {TABS.map((t) => (
+        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label={t("bk.view")}>
+          {TABS.map((tb) => (
             <button
-              key={t.id}
+              key={tb.id}
               type="button"
               role="tab"
-              aria-selected={tab === t.id}
-              onClick={() => setTab(t.id)}
+              aria-selected={tab === tb.id}
+              onClick={() => setTab(tb.id)}
               className={cn(
                 "rounded-xl px-3.5 py-2 text-xs font-bold transition",
-                tab === t.id ? "bg-brand text-on-brand shadow-card" : "border border-line bg-surface text-ink-muted hover:text-ink"
+                tab === tb.id ? "bg-brand text-on-brand shadow-card" : "border border-line bg-surface text-ink-muted hover:text-ink"
               )}
             >
-              {t.label}
-              {t.id === "requests" && stats.requests > 0 && <span className="ml-1.5 rounded-full bg-danger px-1.5 text-[10px] text-on-danger">{stats.requests}</span>}
+              {t(tb.label)}
+              {tb.id === "requests" && stats.requests > 0 && <span className="ml-1.5 rounded-full bg-danger px-1.5 text-[10px] text-on-danger">{stats.requests}</span>}
             </button>
           ))}
         </div>
         <div className="relative w-full lg:w-72">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-subtle" aria-hidden />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name, phone or B-ref" aria-label="Search bookings" className={cn(inputClass, "pl-9")} />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("bk.searchPlaceholder")} aria-label={t("bk.searchLabel")} className={cn(inputClass, "pl-9")} />
         </div>
       </div>
 
@@ -234,10 +238,10 @@ export default function BookingsPage() {
       )}
 
       {!visible ? (
-        !error && <Loading label="Loading bookings…" />
+        !error && <Loading label={t("bk.loading")} />
       ) : visible.length === 0 ? (
-        <EmptyState icon={<CalendarCheck className="size-6" />} title={tab === "requests" ? "No new requests" : "No bookings here"}>
-          New booking requests from the website appear here instantly.
+        <EmptyState icon={<CalendarCheck className="size-6" />} title={tab === "requests" ? t("bk.noRequests") : t("bk.noneHere")}>
+          {t("bk.emptyHint")}
         </EmptyState>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -257,10 +261,10 @@ export default function BookingsPage() {
                   <div>
                     <div className="flex items-center gap-2">
                       <h2 className="font-display text-lg font-semibold text-ink">{r.booking_ref}</h2>
-                      <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-bold", STATUS_TONE[r.status])}>{STATUS_LABEL[r.status]}</span>
+                      <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-bold", STATUS_TONE[r.status])}>{L.bookingStatusLabel(t, r.status)}</span>
                     </div>
                     <p className="mt-0.5 text-[11px] text-ink-subtle" title={fmtDateTime(r.created_at)}>
-                      Requested {timeAgo(r.created_at)}
+                      {t("bk.requested", { when: L.timeAgo(t, r.created_at) })}
                     </p>
                   </div>
                   <span className="flex items-center gap-1 rounded-xl bg-surface-2 px-2.5 py-1 text-xs font-bold text-ink">
@@ -272,7 +276,7 @@ export default function BookingsPage() {
                   <CalendarCheck className="size-5 shrink-0" aria-hidden />
                   <div className="text-sm">
                     <p className="font-bold">
-                      {isToday ? "Today" : fmtDay(r.booking_date)} · {fmtTime(r.booking_time)}
+                      {isToday ? t("common.today") : L.fmtDayKey(t, r.booking_date)} · {fmtTime(r.booking_time)}
                     </p>
                     {r.occasion && (
                       <p className="flex items-center gap-1 text-xs opacity-80">
@@ -305,18 +309,18 @@ export default function BookingsPage() {
                 </div>
 
                 <label className="mt-3 block text-[11px] font-semibold text-ink-muted">
-                  Staff note
+                  {t("bk.staffNote")}
                   <div className="mt-1 flex gap-1.5">
                     <input
                       value={noteDraft}
                       onChange={(e) => setNotes((n) => ({ ...n, [r.id]: e.target.value }))}
                       maxLength={300}
-                      placeholder="Table 6, cake at 8 pm…"
+                      placeholder={t("bk.notePlaceholder")}
                       className={cn(inputClass, "py-1.5 text-xs")}
                     />
                     {noteDraft !== (r.staff_note ?? "") && (
                       <button type="button" disabled={busy} onClick={() => void update(r, { staff_note: noteDraft.trim() || null })} className="shrink-0 rounded-lg bg-brand px-2.5 text-xs font-bold text-on-brand disabled:opacity-50">
-                        Save
+                        {t("common.save")}
                       </button>
                     )}
                   </div>
@@ -326,29 +330,29 @@ export default function BookingsPage() {
                   {r.status === "requested" && (
                     <>
                       <button type="button" disabled={busy} onClick={() => setStatus(r, "confirmed")} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand px-3 py-2 text-xs font-bold text-on-brand shadow-card hover:bg-brand-hover disabled:opacity-50">
-                        <Check className="size-4" aria-hidden /> Confirm
+                        <Check className="size-4" aria-hidden /> {t("bk.confirm")}
                       </button>
                       <button type="button" disabled={busy} onClick={() => setStatus(r, "declined")} className="flex items-center justify-center gap-1.5 rounded-xl border border-line px-3 py-2 text-xs font-bold text-ink-muted hover:text-danger-ink disabled:opacity-50">
-                        <X className="size-4" aria-hidden /> Decline
+                        <X className="size-4" aria-hidden /> {t("bk.decline")}
                       </button>
                     </>
                   )}
                   {r.status === "confirmed" && (
                     <>
                       <button type="button" disabled={busy} onClick={() => setStatus(r, "arrived")} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand px-3 py-2 text-xs font-bold text-on-brand shadow-card hover:bg-brand-hover disabled:opacity-50">
-                        <UserCheck className="size-4" aria-hidden /> Arrived
+                        <UserCheck className="size-4" aria-hidden /> {t("bk.arrived")}
                       </button>
                       <button type="button" disabled={busy} onClick={() => setStatus(r, "no_show")} className="flex items-center justify-center gap-1.5 rounded-xl border border-line px-3 py-2 text-xs font-bold text-ink-muted hover:text-ink disabled:opacity-50">
-                        <UserX className="size-4" aria-hidden /> No-show
+                        <UserX className="size-4" aria-hidden /> {t("bk.noShow")}
                       </button>
                       <button type="button" disabled={busy} onClick={() => setStatus(r, "cancelled")} className="rounded-xl px-3 py-2 text-xs font-semibold text-ink-subtle hover:text-danger-ink disabled:opacity-50">
-                        Cancel
+                        {t("common.cancel")}
                       </button>
                     </>
                   )}
                   {CLOSED.includes(r.status) && (
                     <p className="flex items-center gap-1 text-[11px] text-ink-subtle">
-                      <Clock className="size-3" aria-hidden /> {STATUS_LABEL[r.status]}
+                      <Clock className="size-3" aria-hidden /> {L.bookingStatusLabel(t, r.status)}
                     </p>
                   )}
                 </div>

@@ -3,6 +3,9 @@
 import { AlertTriangle, CheckCircle2, Loader2, X } from "lucide-react";
 import { useEffect, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@shared/lib/format";
+import { useT } from "@/lib/i18n/I18nProvider";
+import { apiMessage } from "@/lib/i18n/labels";
+import { activeTranslator } from "@/lib/i18n/translate";
 
 /** Small admin-only building blocks on top of the storefront tokens (DESIGN_SYSTEM). */
 
@@ -84,6 +87,7 @@ export function Toggle({ checked, onChange, label, disabled, size = "md" }: { ch
 /** onClose adds a × button that dismisses the message */
 export function Notice({ tone, children, onClose }: { tone: "success" | "error" | "info"; children: ReactNode; onClose?: () => void }) {
   const Icon = tone === "success" ? CheckCircle2 : AlertTriangle;
+  const t = useT();
   return (
     <div
       role={tone === "error" ? "alert" : "status"}
@@ -97,7 +101,7 @@ export function Notice({ tone, children, onClose }: { tone: "success" | "error" 
       <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
       <div className="min-w-0 flex-1">{children}</div>
       {onClose && (
-        <button type="button" onClick={onClose} aria-label="Dismiss message" className="-m-1 shrink-0 rounded-lg p-1 opacity-80 transition hover:bg-black/10 hover:opacity-100">
+        <button type="button" onClick={onClose} aria-label={t("common.dismiss")} className="-m-1 shrink-0 rounded-lg p-1 opacity-80 transition hover:bg-black/10 hover:opacity-100">
           <X className="size-4" aria-hidden />
         </button>
       )}
@@ -109,10 +113,11 @@ export function Spinner({ className }: { className?: string }) {
   return <Loader2 className={cn("size-4 animate-spin", className)} aria-hidden />;
 }
 
-export function Loading({ label = "Loading…" }: { label?: string }) {
+export function Loading({ label }: { label?: string }) {
+  const t = useT();
   return (
     <div className="flex items-center justify-center gap-2 py-16 text-sm text-ink-muted">
-      <Spinner /> {label}
+      <Spinner /> {label ?? t("common.loading")}
     </div>
   );
 }
@@ -152,17 +157,19 @@ export function StatCard({ label, value, hint, icon, tone = "brand" }: { label: 
 
 /** Shown on pages that only managers/owners can edit (RLS rejects staff writes anyway). */
 export function ManagerOnly() {
-  return <Notice tone="info">You can view this page. Only a manager or the owner can make changes.</Notice>;
+  const t = useT();
+  return <Notice tone="info">{t("common.managerOnly")}</Notice>;
 }
 
-/** Turns a Supabase/PostgREST error into a short message for staff. */
+/** Turns a Supabase/PostgREST error into a short message for staff, in the portal's language. */
 export function errorText(err: unknown): string {
+  const t = activeTranslator();
   const msg = err instanceof Error ? err.message : typeof err === "object" && err && "message" in err ? String((err as { message: unknown }).message) : String(err);
-  if (/row-level security|permission denied/i.test(msg)) return "You don't have permission to do that. Ask the owner or a manager.";
-  if (/violates foreign key/i.test(msg)) return "This is still in use elsewhere, so it can't be removed.";
-  if (/duplicate key/i.test(msg)) return "Something with this name or code already exists.";
-  if (/violates check constraint/i.test(msg)) return "One of the values isn't allowed. Please check the form.";
-  return msg || "Something went wrong. Please try again.";
+  if (/row-level security|permission denied/i.test(msg)) return t("error.permission");
+  if (/violates foreign key/i.test(msg)) return t("error.inUse");
+  if (/duplicate key/i.test(msg)) return t("error.duplicate");
+  if (/violates check constraint/i.test(msg)) return t("error.notAllowed");
+  return msg ? apiMessage(t, msg) : t("error.generic");
 }
 
 /**

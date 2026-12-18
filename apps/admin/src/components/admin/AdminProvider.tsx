@@ -5,6 +5,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { toStorefrontSettings, type BranchSettingsRow, type StorefrontSettings } from "@shared/lib/branchSettings";
 import { type MemberRole, type OrderRow, type Workflow } from "@/lib/admin/types";
 import { ApiError, apiGet } from "@/lib/api";
+import { useT } from "@/lib/i18n/I18nProvider";
+import { customerLabel } from "@/lib/i18n/labels";
+import { activeTranslator } from "@/lib/i18n/translate";
+import { errorText } from "./ui";
 
 /**
  * Admin session for this cafe (Spicy Garden's AdminBranchProvider +
@@ -192,10 +196,16 @@ function chime(style: ChimeStyle = readChimeStyle()) {
 
 export function AdminProvider({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
+  const t = useT();
   const [branchSettings, setBranchSettings] = useState<BranchSettingsRow | null>(null);
   const [orderVersion, setOrderVersion] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
   const [realtimeConnected, setRealtimeConnected] = useState(false);
+  // Read by the safety-net poll without restarting it
+  const liveRef = useRef(false);
+  useEffect(() => {
+    liveRef.current = realtimeConnected;
+  }, [realtimeConnected]);
   const [bookingVersion, setBookingVersion] = useState(0);
   const [pendingBookings, setPendingBookings] = useState(0);
   const [events, setEvents] = useState<EventChannel | null>(null);
@@ -237,10 +247,10 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         // Signed out / not a member: lib/api.ts is already on its way to the sign-in page
         if (err instanceof ApiError && (err.status === 401 || err.code === "NOT_MEMBER")) return;
         if (err instanceof ApiError && err.code === "NOT_CONFIGURED") {
-          setPhase({ kind: "error", message: "The admin portal isn't configured yet. Add the Supabase keys, NEXT_PUBLIC_CAFE_ID and ADMIN_SESSION_SECRET (see README)." });
+          setPhase({ kind: "error", message: activeTranslator()("provider.notConfigured") });
           return;
         }
-        setPhase({ kind: "error", message: err instanceof Error && err.message ? err.message : "Could not load the admin portal. Check your connection and try again." });
+        setPhase({ kind: "error", message: err instanceof Error && err.message ? errorText(err) : activeTranslator()("provider.loadFailed") });
       }
     })();
     return () => {
@@ -281,7 +291,8 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       if (!order) return;
       setAlert(order);
       if (document.hidden && "Notification" in window && Notification.permission === "granted") {
-        new Notification(`New order ${order.order_ref}`, { body: `${order.customer_name?.trim() || "No name"} · ₹${order.total}`, tag: order.id });
+        const tr = activeTranslator();
+        new Notification(tr("provider.notifyOrder", { ref: order.order_ref }), { body: `${customerLabel(tr, order)} · ₹${order.total}`, tag: order.id });
       }
     } catch {
       // locked (no customer details while locked) or offline: the chime and badge still tell the kitchen
@@ -293,7 +304,8 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     if (!(document.hidden && "Notification" in window && Notification.permission === "granted")) return;
     try {
       const { booking } = await apiGet<{ booking: { id: string; booking_ref: string; name: string; guests: number } | null }>("bookings/one", { id: bookingId });
-      if (booking) new Notification(`New booking ${booking.booking_ref}`, { body: `${booking.name} · ${booking.guests} guests`, tag: booking.id });
+      const tr = activeTranslator();
+      if (booking) new Notification(tr("provider.notifyBooking", { ref: booking.booking_ref }), { body: tr("provider.notifyGuests", { name: booking.name, n: booking.guests }), tag: booking.id });
     } catch {
       // locked or offline
     }
@@ -318,10 +330,10 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       try {
         const { ids } = await apiGet<{ ids: string[] }>("orders/recent", { limit: "5" });
         const fresh = ids.filter((id) => !seenRef.current.has(id));
-        if (fresh.length) {
-          setOrderVersion((v) => v + 1);
-          for (const id of fresh) await announce(id);
-        }
+        // Without the live channel, changes to existing orders (a status moved on
+        // another screen) arrive no other way: refresh the lists on every poll then
+        if (fresh.length || !liveRef.current) setOrderVersion((v) => v + 1);
+        for (const id of fresh) await announce(id);
       } catch {
         // the next poll tries again
       }
@@ -420,8 +432,8 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     };
   }, [ready, branchSettings, reloadBranchSettings, refreshPending, orderVersion, pendingCount, bookingVersion, pendingBookings, realtimeConnected, soundEnabled, toggleSound, chimeStyle, setChimeStyle, alert]);
 
-  if (phase.kind === "error") return <AdminMessage title="Something went wrong">{phase.message}</AdminMessage>;
-  if (!value) return <AdminMessage title="Loading admin portal…" loading />;
+  if (phase.kind === "error") return <AdminMessage title={t("provider.errorTitle")}>{phase.message}</AdminMessage>;
+  if (!value) return <AdminMessage title={t("provider.loading")} loading />;
   return <AdminContext.Provider value={value}>{children}</AdminContext.Provider>;
 }
 

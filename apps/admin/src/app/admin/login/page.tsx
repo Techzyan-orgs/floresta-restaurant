@@ -10,6 +10,9 @@ import { Logo } from "@shared/components/ui/Logo";
 import { TURNSTILE_ENABLED, TurnstileWidget, type TurnstileHandle } from "@shared/components/ui/TurnstileWidget";
 import { ApiError, apiGet, apiPost } from "@/lib/api";
 import { cn } from "@shared/lib/format";
+import { useT } from "@/lib/i18n/I18nProvider";
+import { activeTranslator } from "@/lib/i18n/translate";
+import { LanguageSwitcher } from "@/components/admin/LanguageSwitcher";
 
 /** Only same-site admin paths are allowed as the post-login destination. */
 function nextPath(): string {
@@ -19,6 +22,7 @@ function nextPath(): string {
 
 export default function AdminLoginPage() {
   const router = useRouter();
+  const t = useT();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -32,7 +36,7 @@ export default function AdminLoginPage() {
   // Already signed in (e.g. refresh): finish two-step if needed, else go straight in
   useEffect(() => {
     (async () => {
-      if (new URLSearchParams(window.location.search).get("denied")) setError("This account is not a staff member of this cafe.");
+      if (new URLSearchParams(window.location.search).get("denied")) setError(activeTranslator()("error.notMember"));
       try {
         const s = await apiGet<{ signedIn: boolean; mfaPending: boolean }>("auth/session");
         if (s.mfaPending) setMfaStep(true);
@@ -46,7 +50,7 @@ export default function AdminLoginPage() {
   async function onPassword(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
-    if (TURNSTILE_ENABLED && !captcha) return setError("Please complete the security check.");
+    if (TURNSTILE_ENABLED && !captcha) return setError(t("error.captcha"));
     setBusy(true);
     setError(null);
     try {
@@ -90,19 +94,19 @@ export default function AdminLoginPage() {
       <div className="relative w-full max-w-sm rounded-2xl border border-line bg-surface p-6 shadow-raised sm:p-8">
         <div className="mb-6 flex flex-col items-center text-center">
           <Logo className="h-28" />
-          <span className="mt-3 rounded-full bg-brand-soft px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-brand-soft-ink">Admin Portal</span>
+          <span className="mt-3 rounded-full bg-brand-soft px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-brand-soft-ink">{t("shell.portal")}</span>
         </div>
 
         {!configured ? (
           <Notice tone="info">
-            The admin portal isn&apos;t configured yet. Add the Supabase keys, <code>NEXT_PUBLIC_CAFE_ID</code> and <code>ADMIN_SESSION_SECRET</code> to <code>.env.local</code>.
+            {t("login.notConfigured")}
           </Notice>
         ) : mfaStep ? (
           <form onSubmit={onCode} className="space-y-4">
             <div className="text-center">
               <ShieldCheck className="mx-auto size-8 text-brand-text" aria-hidden />
-              <h1 className="mt-2 font-display text-lg font-semibold text-ink">Two-step verification</h1>
-              <p className="mt-1 text-sm text-ink-muted">Enter the 6-digit code from your authenticator app.</p>
+              <h1 className="mt-2 font-display text-lg font-semibold text-ink">{t("login.mfaTitle")}</h1>
+              <p className="mt-1 text-sm text-ink-muted">{t("login.mfaBody")}</p>
             </div>
             <div className="relative">
               <KeyRound className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-subtle" aria-hidden />
@@ -112,7 +116,7 @@ export default function AdminLoginPage() {
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 autoFocus
-                aria-label="Authentication code"
+                aria-label={t("login.codeLabel")}
                 placeholder="123456"
                 className={cn(inputClass, "pl-9 text-center font-mono text-lg tracking-[0.4em]")}
               />
@@ -123,25 +127,25 @@ export default function AdminLoginPage() {
               disabled={busy || code.length !== 6}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-2.5 text-sm font-semibold text-on-brand shadow-sm transition hover:bg-brand-hover disabled:opacity-60"
             >
-              {busy ? <Spinner /> : <ShieldCheck className="size-4" aria-hidden />} Verify
+              {busy ? <Spinner /> : <ShieldCheck className="size-4" aria-hidden />} {t("login.verify")}
             </button>
             <button
               type="button"
               onClick={() => void differentAccount()}
               className="w-full text-center text-xs font-medium text-ink-muted hover:text-ink"
             >
-              Use a different account
+              {t("login.differentAccount")}
             </button>
           </form>
         ) : (
           <form onSubmit={onPassword} className="space-y-4">
             <div className="text-center">
-              <h1 className="font-display text-lg font-semibold text-ink">Staff sign in</h1>
-              <p className="mt-1 text-sm text-ink-muted">Use the email and password the owner set up for you.</p>
+              <h1 className="font-display text-lg font-semibold text-ink">{t("login.title")}</h1>
+              <p className="mt-1 text-sm text-ink-muted">{t("login.body")}</p>
             </div>
             <div>
               <label htmlFor="login-email" className="mb-1.5 block text-xs font-semibold text-ink-muted">
-                Email
+                {t("login.email")}
               </label>
               <div className="relative">
                 <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-subtle" aria-hidden />
@@ -159,7 +163,7 @@ export default function AdminLoginPage() {
             </div>
             <div>
               <label htmlFor="login-password" className="mb-1.5 block text-xs font-semibold text-ink-muted">
-                Password
+                {t("login.password")}
               </label>
               <div className="relative">
                 <Lock className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-subtle" aria-hidden />
@@ -170,7 +174,7 @@ export default function AdminLoginPage() {
                   autoComplete="current-password"
                   required
                   id="login-password"
-                  placeholder="Password"
+                  placeholder={t("login.password")}
                   className={cn(inputClass, "pl-9")}
                 />
               </div>
@@ -182,15 +186,16 @@ export default function AdminLoginPage() {
               disabled={busy}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-2.5 text-sm font-semibold text-on-brand shadow-sm transition hover:bg-brand-hover disabled:opacity-60"
             >
-              {busy ? <Spinner /> : <LogIn className="size-4" aria-hidden />} Sign in
+              {busy ? <Spinner /> : <LogIn className="size-4" aria-hidden />} {t("login.signIn")}
             </button>
-            <p className="text-center text-[11px] text-ink-subtle">Accounts are created by the owner. Forgot your password? Ask the owner to reset it.</p>
+            <p className="text-center text-[11px] text-ink-subtle">{t("login.forgot")}</p>
           </form>
         )}
 
         <Link href={`${site.url}/`} className="mt-5 block text-center text-xs font-medium text-ink-muted hover:text-brand-text">
-          ← Back to the website
+          {t("login.backToSite")}
         </Link>
+        <LanguageSwitcher className="mx-auto mt-4 max-w-56" />
       </div>
     </div>
   );

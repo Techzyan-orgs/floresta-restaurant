@@ -12,7 +12,9 @@ import { apiGet, apiPost } from "@/lib/api";
 import { isGstin } from "@/lib/admin/billing";
 import { printCreditNote } from "@/lib/admin/bill";
 import { downloadCsv, toCsv } from "@/lib/admin/csv";
-import { customerLabel, fmtDateTime, type CreditNoteRow, type OrderRow } from "@/lib/admin/types";
+import { fmtDateTime, type CreditNoteRow, type OrderRow } from "@/lib/admin/types";
+import { useT } from "@/lib/i18n/I18nProvider";
+import { customerLabel, intlLocale } from "@/lib/i18n/labels";
 
 /**
  * GST documents (migration 0025):
@@ -39,6 +41,7 @@ export function GenerateBillModal({ order, onClose, onIssued }: { order: OrderRo
 }
 
 function GenerateBill({ order, onClose, onIssued }: { order: OrderRow; onClose: () => void; onIssued: (invoiceNo: string, order: OrderRow) => void }) {
+  const t = useT();
   const existing = order.attributes?.buyer;
   const hold = useOrderHold(order, "bill");
   const [asBusiness, setAsBusiness] = useState(!!existing);
@@ -50,8 +53,8 @@ function GenerateBill({ order, onClose, onIssued }: { order: OrderRow; onClose: 
     e.preventDefault();
     setError(null);
     const filled = asBusiness && (buyer.name.trim() || buyer.gstin.trim() || buyer.address.trim());
-    if (filled && buyer.gstin.trim() && !isGstin(buyer.gstin)) return setError("That GSTIN doesn't look right. It has 15 characters, like 19ABCDE1234F1Z5.");
-    if (filled && buyer.name.trim().length < 2) return setError("Enter the business name for the bill.");
+    if (filled && buyer.gstin.trim() && !isGstin(buyer.gstin)) return setError(t("co.errGstin"));
+    if (filled && buyer.name.trim().length < 2) return setError(t("co.errBusiness"));
     setBusy(true);
     try {
       const want = filled ? { name: buyer.name.trim(), gstin: buyer.gstin.trim().toUpperCase(), address: buyer.address.trim() } : null;
@@ -70,30 +73,30 @@ function GenerateBill({ order, onClose, onIssued }: { order: OrderRow; onClose: 
     <form onSubmit={submit} className="space-y-4">
       <div>
         <h2 id="gen-bill-title" className="font-display text-lg font-semibold text-ink">
-          Generate bill for {order.order_ref}
+          {t("gb.title", { ref: order.order_ref })}
         </h2>
         <p className="mt-1 text-sm text-ink-muted">
-          {customerLabel(order)} Â· {formatINR(Number(order.total))}. This issues the next invoice number. After that the bill can&apos;t be changed; corrections need a credit note.
+          {t("gb.body", { customer: customerLabel(t, order), total: formatINR(Number(order.total)) })}
         </p>
       </div>
       <div>
         <label className="flex items-center gap-2 text-sm font-semibold text-ink">
           <input type="checkbox" checked={asBusiness} onChange={(e) => setAsBusiness(e.target.checked)} className="size-4 accent-(--brand)" />
-          Bill to a business (GSTIN)
+          {t("co.billToBusiness")}
         </label>
-        <p className="mt-0.5 text-xs text-ink-subtle">Only when the customer asks for their company on the bill, for example to claim input tax credit.</p>
+        <p className="mt-0.5 text-xs text-ink-subtle">{t("gb.businessHint")}</p>
         {asBusiness && (
           <div className="mt-2 space-y-2">
-            <input value={buyer.name} onChange={(e) => setBuyer({ ...buyer, name: e.target.value })} maxLength={100} placeholder="Business name" aria-label="Business name" className={inputClass} />
+            <input value={buyer.name} onChange={(e) => setBuyer({ ...buyer, name: e.target.value })} maxLength={100} placeholder={t("co.businessName")} aria-label={t("co.businessName")} className={inputClass} />
             <input
               value={buyer.gstin}
               onChange={(e) => setBuyer({ ...buyer, gstin: e.target.value.toUpperCase() })}
               maxLength={15}
-              placeholder="GSTIN (optional)"
-              aria-label="Business GSTIN"
+              placeholder={t("co.gstinOptional")}
+              aria-label={t("co.businessGstin")}
               className={cn(inputClass, "font-mono")}
             />
-            <input value={buyer.address} onChange={(e) => setBuyer({ ...buyer, address: e.target.value })} maxLength={200} placeholder="Address (optional)" aria-label="Business address" className={inputClass} />
+            <input value={buyer.address} onChange={(e) => setBuyer({ ...buyer, address: e.target.value })} maxLength={200} placeholder={t("co.addressOptional")} aria-label={t("co.businessAddress")} className={inputClass} />
           </div>
         )}
       </div>
@@ -101,10 +104,10 @@ function GenerateBill({ order, onClose, onIssued }: { order: OrderRow; onClose: 
       {error && <Notice tone="error">{error}</Notice>}
       <div className="flex flex-col gap-2 sm:flex-row-reverse">
         <button type="submit" disabled={busy || !hold.ready} className={cn(primary, "sm:w-auto")}>
-          {busy ? <Spinner className="size-4" /> : <FileText className="size-4" aria-hidden />} Generate bill
+          {busy ? <Spinner className="size-4" /> : <FileText className="size-4" aria-hidden />} {t("no.generateBill")}
         </button>
         <button type="button" onClick={onClose} className="rounded-xl px-4 py-2.5 text-sm font-semibold text-ink-muted hover:bg-surface-2">
-          Not now
+          {t("gb.notNow")}
         </button>
       </div>
     </form>
@@ -124,6 +127,7 @@ export function CreditNotesModal({ order, onClose, onChanged }: { order: OrderRo
 
 function CreditNotes({ order, onChanged }: { order: OrderRow; onChanged: () => void }) {
   const { billing } = useAdmin();
+  const t = useT();
   const [rows, setRows] = useState<CreditNoteRow[] | null>(null);
   const credited = rows ? rows.reduce((s, r) => s + Number(r.amount), 0) : Number(order.attributes?.credited ?? 0);
   const left = Math.max(0, Math.round((Number(order.total) - credited) * 100) / 100);
@@ -150,9 +154,9 @@ function CreditNotes({ order, onChanged }: { order: OrderRow; onChanged: () => v
     setError(null);
     const typed = amount.trim();
     const n = typed ? Number(typed) : left;
-    if (typed && (!/^\d+(\.\d{1,2})?$/.test(typed) || !(n > 0))) return setError("Enter the amount to credit, or leave it empty for the whole remaining bill.");
-    if (n > left) return setError(`At most ${formatINR(left)} can still be credited.`);
-    if (reason.trim().length < 2) return setError("Say why, for example \"Early check-out\" or \"Wrong item billed\".");
+    if (typed && (!/^\d+(\.\d{1,2})?$/.test(typed) || !(n > 0))) return setError(t("cn.errAmount"));
+    if (n > left) return setError(t("cn.errTooMuch", { amount: formatINR(left) }));
+    if (reason.trim().length < 2) return setError(t("cn.errReason"));
     setBusy(true);
     try {
       await apiPost("orders/credit-notes", { orderId: order.id, reason: reason.trim(), ...(typed ? { amount: n } : {}), idempotency_key: idemKey.current });
@@ -173,28 +177,28 @@ function CreditNotes({ order, onChanged }: { order: OrderRow; onChanged: () => v
     <div className="space-y-4">
       <div>
         <h2 id="credit-notes-title" className="font-display text-lg font-semibold text-ink">
-          Credit notes Â· {order.attributes?.invoice_no}
+          {t("cn.title", { invoice: order.attributes?.invoice_no ?? "" })}
         </h2>
         <p className="mt-1 text-sm text-ink-muted">
-          {order.order_ref} Â· Bill {formatINR(Number(order.total))} Â· Credited {formatINR(credited)} Â· <strong>{formatINR(left)} left</strong>
+          {t("cn.summary", { ref: order.order_ref, bill: formatINR(Number(order.total)), credited: formatINR(credited) })} <strong>{t("cn.left", { amount: formatINR(left) })}</strong>
         </p>
       </div>
       <OrderHoldNotice hold={hold} />
       {rows === null ? (
         <Loading />
       ) : rows.length === 0 ? (
-        <p className="text-sm text-ink-subtle">No credit notes yet.</p>
+        <p className="text-sm text-ink-subtle">{t("cn.none")}</p>
       ) : (
         <ul className="divide-y divide-line rounded-xl border border-line">
           {rows.map((r) => (
             <li key={r.id} className="flex items-center gap-3 px-3 py-2 text-sm">
               <div className="min-w-0 flex-1">
                 <p className="font-semibold text-ink">
-                  <span className="font-mono">{r.note_no}</span> Â· {formatINR(Number(r.amount))}
+                  <span className="font-mono">{r.note_no}</span> · {formatINR(Number(r.amount))}
                 </p>
                 <p className="truncate text-xs text-ink-subtle">
-                  {r.reason} Â· {fmtDateTime(r.created_at)}
-                  {r.created_by_name ? ` Â· ${r.created_by_name}` : ""}
+                  {r.reason} · {fmtDateTime(r.created_at)}
+                  {r.created_by_name ? ` · ${r.created_by_name}` : ""}
                 </p>
               </div>
               <button
@@ -202,7 +206,7 @@ function CreditNotes({ order, onChanged }: { order: OrderRow; onChanged: () => v
                 onClick={() => printCreditNote(order, r, billing.supplierGstin)}
                 className="flex items-center gap-1 rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-surface-2"
               >
-                <Printer className="size-3.5" aria-hidden /> Print
+                <Printer className="size-3.5" aria-hidden /> {t("common.print")}
               </button>
             </li>
           ))}
@@ -210,25 +214,25 @@ function CreditNotes({ order, onChanged }: { order: OrderRow; onChanged: () => v
       )}
       {left > 0 && (
         <form onSubmit={submit} className="space-y-3 rounded-xl border border-line bg-surface-2 p-3">
-          <h3 className="text-sm font-bold text-ink">New credit note</h3>
+          <h3 className="text-sm font-bold text-ink">{t("cn.new")}</h3>
           <div className="grid gap-2 sm:grid-cols-[8rem_minmax(0,1fr)]">
             <div>
               <label htmlFor="cn-amount" className={label}>
-                Amount (â‚¹)
+                {t("pay.amount")}
               </label>
               <input id="cn-amount" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder={String(left)} className={inputClass} />
             </div>
             <div>
               <label htmlFor="cn-reason" className={label}>
-                Reason (printed)
+                {t("cn.reason")}
               </label>
-              <input id="cn-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="e.g. Early check-out" className={inputClass} />
+              <input id="cn-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder={t("cn.reasonPlaceholder")} className={inputClass} />
             </div>
           </div>
-          <p className="text-xs text-ink-subtle">Leave the amount empty to credit the whole remaining bill. GST is credited in the same proportion as the bill. A credit note can&apos;t be changed or deleted.</p>
+          <p className="text-xs text-ink-subtle">{t("cn.hint")}</p>
           {error && <Notice tone="error">{error}</Notice>}
           <button type="submit" disabled={busy || !hold.ready} className={primary}>
-            {busy && <Spinner className="size-4" />} Issue credit note Â· {formatINR(amount.trim() ? Number(amount) || 0 : left)}
+            {busy && <Spinner className="size-4" />} {t("cn.issue", { amount: formatINR(amount.trim() ? Number(amount) || 0 : left) })}
           </button>
         </form>
       )}
@@ -275,6 +279,7 @@ export function Gstr1Modal({ open, onClose }: { open: boolean; onClose: () => vo
 }
 
 function Gstr1Summary() {
+  const t = useT();
   // Last month by default: GSTR-1 is filed for the month just ended
   const [month, setMonth] = useState(() => ymd(monthStart(-1)).slice(0, 7));
   const [data, setData] = useState<Gstr1 | null>(null);
@@ -315,19 +320,19 @@ function Gstr1Summary() {
 
   const sum = (rs: RateRow[], k: keyof RateRow) => rs.reduce((s, r) => s + Number(r[k]), 0);
   const months = Array.from({ length: 13 }, (_, i) => ymd(monthStart(-i)).slice(0, 7));
-  const monthLabel = (ym: string) => new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric" }).format(new Date(`${ym}-01T00:00:00`));
+  const monthLabel = (ym: string) => new Intl.DateTimeFormat(intlLocale(t), { month: "long", year: "numeric" }).format(new Date(`${ym}-01T00:00:00`));
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 id="gstr1-title" className="font-display text-lg font-semibold text-ink">
-            GST summary (GSTR-1)
+            {t("g1.title")}
           </h2>
-          <p className="text-xs text-ink-subtle">Bills and credit notes dated in the month. Share the CSV with your accountant; they file the return.</p>
+          <p className="text-xs text-ink-subtle">{t("g1.hint")}</p>
         </div>
         <div className="flex items-center gap-2">
-          <select value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month" className={cn(inputClass, "w-auto")}>
+          <select value={month} onChange={(e) => setMonth(e.target.value)} aria-label={t("g1.month")} className={cn(inputClass, "w-auto")}>
             {months.map((m) => (
               <option key={m} value={m}>
                 {monthLabel(m)}
@@ -348,65 +353,65 @@ function Gstr1Summary() {
       {!data && !error && <Loading />}
       {data && (
         <div className="space-y-4 text-sm">
-          <Section title="Documents issued (Table 13)">
+          <Section title={t("g1.documents")}>
             {data.documents.length === 0 ? (
-              <p className="text-ink-subtle">No bills or credit notes in this month.</p>
+              <p className="text-ink-subtle">{t("g1.noDocuments")}</p>
             ) : (
-              <Table head={["Document", "From", "To", "Total", "Cancelled"]} rows={data.documents.map((d) => [d.nature, d.from, d.to, d.total, d.cancelled])} />
+              <Table head={[t("g1.colDocument"), t("g1.colFrom"), t("g1.colTo"), t("g1.colTotal"), t("g1.colCancelled")]} rows={data.documents.map((d) => [d.nature, d.from, d.to, d.total, d.cancelled])} />
             )}
           </Section>
-          <Section title="Consumer sales by rate (B2C)">
+          <Section title={t("g1.b2c")}>
             {data.b2c_by_rate.length === 0 ? (
-              <p className="text-ink-subtle">None.</p>
+              <p className="text-ink-subtle">{t("g1.none")}</p>
             ) : (
               <Table
-                head={["Rate", "Taxable value", "CGST", "SGST"]}
+                head={[t("g1.colRate"), t("g1.colTaxable"), "CGST", "SGST"]}
                 rows={[
                   ...data.b2c_by_rate.map((r) => [`${r.rate}%`, formatINR(Number(r.taxable)), formatINR(Number(r.cgst)), formatINR(Number(r.sgst))]),
-                  ["Total", formatINR(sum(data.b2c_by_rate, "taxable")), formatINR(sum(data.b2c_by_rate, "cgst")), formatINR(sum(data.b2c_by_rate, "sgst"))],
+                  [t("g1.colTotal"), formatINR(sum(data.b2c_by_rate, "taxable")), formatINR(sum(data.b2c_by_rate, "cgst")), formatINR(sum(data.b2c_by_rate, "sgst"))],
                 ]}
               />
             )}
-            {Number(data.nil_rated) > 0 && <p className="mt-1 text-xs text-ink-muted">Nil-rated / exempt value: {formatINR(Number(data.nil_rated))}</p>}
+            {Number(data.nil_rated) > 0 && <p className="mt-1 text-xs text-ink-muted">{t("g1.nilRated", { amount: formatINR(Number(data.nil_rated)) })}</p>}
           </Section>
-          <Section title="Invoices to registered businesses (B2B)">
+          <Section title={t("g1.b2b")}>
             {data.b2b.length === 0 ? (
-              <p className="text-ink-subtle">None.</p>
+              <p className="text-ink-subtle">{t("g1.none")}</p>
             ) : (
               <Table
-                head={["Invoice", "Date", "GSTIN", "Business", "Value"]}
+                head={[t("g1.colInvoice"), t("g1.colDate"), "GSTIN", t("g1.colBusiness"), t("g1.colValue")]}
                 rows={data.b2b.map((b) => [b.invoice_no, b.date, b.buyer_gstin, b.buyer_name, formatINR(Number(b.value))])}
               />
             )}
           </Section>
-          <Section title="SAC-wise summary (Table 12)">
+          <Section title={t("g1.sac")}>
             {!sac || sac.rows.length === 0 ? (
-              <p className="text-ink-subtle">None.</p>
+              <p className="text-ink-subtle">{t("g1.none")}</p>
             ) : (
               <Table
-                head={["Type", "SAC", "Description", "Rate", "Invoices", "Taxable value", "CGST", "SGST", "Total value"]}
+                head={[t("g1.colType"), "SAC", t("g1.colDescription"), t("g1.colRate"), t("g1.colInvoices"), t("g1.colTaxable"), "CGST", "SGST", t("g1.colTotalValue")]}
                 rows={[
                   ...sac.rows.map((r) => [r.kind, r.sac, r.description || "—", `${r.rate}%`, r.invoices, formatINR(r.taxable), formatINR(r.cgst), formatINR(r.sgst), formatINR(r.value)]),
-                  ["Total", "", "", "", "", formatINR(sac.totals.taxable), formatINR(sac.totals.cgst), formatINR(sac.totals.sgst), formatINR(sac.totals.value)],
+                  [t("g1.colTotal"), "", "", "", "", formatINR(sac.totals.taxable), formatINR(sac.totals.cgst), formatINR(sac.totals.sgst), formatINR(sac.totals.value)],
                 ]}
               />
             )}
             <p className="mt-1 text-xs text-ink-muted">
-              Unit (UQC) for services is “NA”. Invoice values before credit notes; credit notes are listed below for your accountant to adjust.
+              {t("g1.uqc")}
             </p>
             {sac && sac.review.length > 0 && (
               <Notice tone="error">
-                Left out, check by hand: {sac.review.map((r) => `${r.invoice_no} (${r.reason})`).join("; ")}.
+                {t("g1.review", { list: sac.review.map((r) => `${r.invoice_no} (${r.reason})`).join("; ") })}
               </Notice>
             )}
-            {sac?.truncated && <Notice tone="error">Too many invoices to total in one go. Ask us to raise the limit.</Notice>}
+            {sac?.truncated && <Notice tone="error">{t("g1.truncated")}</Notice>}
           </Section>
-          <Section title="Credit notes">
+          <Section title={t("g1.creditNotes")}>
             {data.credit_notes.length === 0 ? (
-              <p className="text-ink-subtle">None.</p>
+              <p className="text-ink-subtle">{t("g1.none")}</p>
             ) : (
               <Table
-                head={["Credit note", "Date", "Invoice", "Value", "CGST + SGST"]}
+                head={[t("g1.colCreditNote"), t("g1.colDate"), t("g1.colInvoice"), t("g1.colValue"), "CGST + SGST"]}
                 rows={data.credit_notes.map((c) => [c.note_no, c.date, c.invoice_no, formatINR(Number(c.value)), formatINR(Number(c.cgst) + Number(c.sgst))])}
               />
             )}

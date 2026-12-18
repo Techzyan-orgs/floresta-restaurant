@@ -35,23 +35,26 @@ import { AppearancePicker, useAdminThemeAttribute } from "./AppearancePicker";
 import { IdleLock, clearLock, lockNow } from "./IdleLock";
 import { apiPost } from "@/lib/api";
 import { Logo } from "@shared/components/ui/Logo";
+import { useT } from "@/lib/i18n/I18nProvider";
+import { customerLabel, orderTypeLabel, storeStatusText } from "@/lib/i18n/labels";
+import { LanguageSwitcher } from "./LanguageSwitcher";
 
 const MFA_NUDGE_KEY = "floresta_admin_mfa_nudge_dismissed";
 
 const NAV = [
-  { label: "Overview", href: "/admin", icon: LayoutDashboard },
-  { label: "Orders", href: "/admin/orders", icon: ShoppingBag, badge: "orders" },
-  { label: "Bookings", href: "/admin/bookings", icon: CalendarCheck, badge: "bookings" },
-  { label: "Timings & Status", href: "/admin/timing", icon: Clock },
-  { label: "Payments & GST", href: "/admin/payments", icon: Wallet },
-  { label: "Special Offers", href: "/admin/offers", icon: Sparkles },
+  { label: "nav.overview", href: "/admin", icon: LayoutDashboard },
+  { label: "nav.orders", href: "/admin/orders", icon: ShoppingBag, badge: "orders" },
+  { label: "nav.bookings", href: "/admin/bookings", icon: CalendarCheck, badge: "bookings" },
+  { label: "nav.timing", href: "/admin/timing", icon: Clock },
+  { label: "nav.payments", href: "/admin/payments", icon: Wallet },
+  { label: "nav.offers", href: "/admin/offers", icon: Sparkles },
   // Sales history and the customer book are manager-level data (the database hides them from staff)
-  { label: "Analytics", href: "/admin/analytics", icon: TrendingUp, managerOnly: true },
-  { label: "Menu Items", href: "/admin/menu", icon: UtensilsCrossed },
-  { label: "Categories", href: "/admin/categories", icon: FolderTree },
-  { label: "Contacts", href: "/admin/contacts", icon: Contact, managerOnly: true },
-  { label: "Staff", href: "/admin/staff", icon: UsersRound, ownerOnly: true },
-  { label: "Account Security", href: "/admin/security", icon: ShieldCheck },
+  { label: "nav.analytics", href: "/admin/analytics", icon: TrendingUp, managerOnly: true },
+  { label: "nav.menu", href: "/admin/menu", icon: UtensilsCrossed },
+  { label: "nav.categories", href: "/admin/categories", icon: FolderTree },
+  { label: "nav.contacts", href: "/admin/contacts", icon: Contact, managerOnly: true },
+  { label: "nav.staff", href: "/admin/staff", icon: UsersRound, ownerOnly: true },
+  { label: "nav.security", href: "/admin/security", icon: ShieldCheck },
 ] as const;
 
 /** Login renders bare; every other /admin page gets the provider + Spicy Garden's sidebar layout. */
@@ -81,6 +84,7 @@ function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const admin = useAdmin();
+  const t = useT();
   const { cafe, storeSettings, pendingCount, pendingBookings, soundEnabled, toggleSound, chimeStyle, setChimeStyle, playChime, alert, dismissAlert, realtimeConnected } = admin;
   const [mobileOpen, setMobileOpen] = useState(false);
   // On the Orders page, once no order is waiting to be accepted (all accepted or cancelled), the new-order banner has done its job
@@ -90,6 +94,7 @@ function AdminShell({ children }: { children: ReactNode }) {
   const now = useNow();
   const status = computeStatus(storeSettings, now);
   const isOpen = status.state !== "closed";
+  const statusText = storeStatusText(t, status);
 
   const logout = async () => {
     clearLock();
@@ -130,7 +135,7 @@ function AdminShell({ children }: { children: ReactNode }) {
         >
           <span className="flex items-center gap-2.5">
             <Icon className="size-4 shrink-0" aria-hidden />
-            {item.label}
+            {t(item.label)}
           </span>
           {badge !== undefined && (
             <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-bold", active ? "bg-surface text-brand-text" : "animate-pulse bg-danger text-on-danger")}>
@@ -151,7 +156,7 @@ function AdminShell({ children }: { children: ReactNode }) {
             <Logo className="h-10 shrink-0 rounded-md" />
             <span>
               <span className="admin-wordmark block font-display text-base font-semibold leading-tight text-ink">{cafe.name}</span>
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-brand-text">Admin Portal</span>
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-brand-text">{t("shell.portal")}</span>
             </span>
           </Link>
 
@@ -166,17 +171,17 @@ function AdminShell({ children }: { children: ReactNode }) {
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-2">
                 <span className={cn("size-2 rounded-full", isOpen ? "animate-pulse bg-success" : "bg-danger")} />
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-ink">{isOpen ? "Open" : "Closed"}</span>
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-ink">{isOpen ? t("store.open") : t("store.closed")}</span>
               </span>
-              <span className="text-[10px] font-semibold text-ink-subtle transition group-hover:text-brand-text">Edit</span>
+              <span className="text-[10px] font-semibold text-ink-subtle transition group-hover:text-brand-text">{t("shell.editStatus")}</span>
             </div>
             <p className="mt-1 truncate text-[10.5px] font-medium text-ink-muted">
-              {status.label}
-              {status.detail ? ` · ${status.detail}` : ""}
+              {statusText.label}
+              {statusText.detail ? ` · ${statusText.detail}` : ""}
             </p>
           </Link>
 
-          <nav className="space-y-1.5" aria-label="Admin navigation">
+          <nav className="space-y-1.5" aria-label={t("nav.label")}>
             {navLinks()}
           </nav>
         </div>
@@ -193,17 +198,17 @@ function AdminShell({ children }: { children: ReactNode }) {
             >
               <span className="flex items-center gap-2">
                 {soundEnabled ? <Volume2 className="size-4" aria-hidden /> : <VolumeX className="size-4" aria-hidden />}
-                Sound Alerts
+                {t("shell.soundAlerts")}
               </span>
-              <span className="text-[10px] font-bold uppercase">{soundEnabled ? "On" : "Off"}</span>
+              <span className="text-[10px] font-bold uppercase">{soundEnabled ? t("common.on") : t("common.off")}</span>
             </button>
             {soundEnabled && (
               <>
-                <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface-2 p-1 text-[11px] font-semibold" role="radiogroup" aria-label="Alert sound">
+                <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface-2 p-1 text-[11px] font-semibold" role="radiogroup" aria-label={t("shell.alertSound")}>
                   {(
                     [
-                      ["loud", "Loud bell"],
-                      ["soft", "Soft chime"],
+                      ["loud", "shell.loudBell"],
+                      ["soft", "shell.softChime"],
                     ] as const
                   ).map(([value, label]) => (
                     <button
@@ -214,20 +219,22 @@ function AdminShell({ children }: { children: ReactNode }) {
                       onClick={() => setChimeStyle(value)}
                       className={cn("rounded-lg px-2 py-1 transition", chimeStyle === value ? "bg-surface text-ink shadow-card" : "text-ink-muted hover:text-ink")}
                     >
-                      {label}
+                      {t(label)}
                     </button>
                   ))}
                 </div>
                 <button type="button" onClick={playChime} className="w-full py-1 text-center text-[11px] font-medium text-success-ink hover:underline">
-                  Test sound
+                  {t("shell.testSound")}
                 </button>
               </>
             )}
-            <p className="flex items-center justify-center gap-1 text-[10px] text-ink-subtle" title="Live order updates">
+            <p className="flex items-center justify-center gap-1 text-[10px] text-ink-subtle" title={t("shell.liveUpdates")}>
               {realtimeConnected ? <Wifi className="size-3" aria-hidden /> : <WifiOff className="size-3" aria-hidden />}
-              {realtimeConnected ? "Live updates on" : "Reconnecting… (checking every 45 s)"}
+              {realtimeConnected ? t("shell.liveOn") : t("shell.reconnecting")}
             </p>
           </div>
+
+          <LanguageSwitcher />
 
           <AppearancePicker />
 
@@ -237,7 +244,7 @@ function AdminShell({ children }: { children: ReactNode }) {
             className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium text-ink-muted transition hover:bg-surface-2 hover:text-ink"
           >
             <span className="flex items-center gap-2">
-              <Sparkles className="size-4 text-brand-text" aria-hidden /> View Public Site
+              <Sparkles className="size-4 text-brand-text" aria-hidden /> {t("shell.viewSite")}
             </span>
             <ExternalLink className="size-3.5" aria-hidden />
           </Link>
@@ -247,14 +254,14 @@ function AdminShell({ children }: { children: ReactNode }) {
             onClick={lockNow}
             className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-ink-muted transition hover:bg-surface-2 hover:text-ink"
           >
-            <Lock className="size-4" aria-hidden /> Lock screen
+            <Lock className="size-4" aria-hidden /> {t("shell.lockScreen")}
           </button>
           <button
             type="button"
             onClick={logout}
             className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-danger-ink transition hover:bg-danger-soft"
           >
-            <LogOut className="size-4" aria-hidden /> Log Out
+            <LogOut className="size-4" aria-hidden /> {t("shell.logOut")}
           </button>
         </div>
       </aside>
@@ -274,12 +281,12 @@ function AdminShell({ children }: { children: ReactNode }) {
             )}
           >
             <span className={cn("size-1.5 rounded-full", isOpen ? "animate-pulse bg-success" : "bg-danger")} />
-            {isOpen ? "Open" : "Closed"}
+            {isOpen ? t("store.open") : t("store.closed")}
           </Link>
           <button
             type="button"
             onClick={toggleSound}
-            aria-label={soundEnabled ? "Turn order chime off" : "Turn order chime on"}
+            aria-label={soundEnabled ? t("shell.chimeOff") : t("shell.chimeOn")}
             className={cn("rounded-lg border p-2", soundEnabled ? "border-success/40 bg-success-soft text-success-ink" : "border-line bg-surface-2 text-ink-subtle")}
           >
             {soundEnabled ? <Volume2 className="size-4" aria-hidden /> : <VolumeX className="size-4" aria-hidden />}
@@ -288,7 +295,7 @@ function AdminShell({ children }: { children: ReactNode }) {
           <button
             type="button"
             onClick={() => setMobileOpen((o) => !o)}
-            aria-label="Toggle navigation"
+            aria-label={t("nav.toggle")}
             aria-expanded={mobileOpen}
             className="rounded-lg bg-surface-2 p-2 text-ink"
           >
@@ -300,8 +307,9 @@ function AdminShell({ children }: { children: ReactNode }) {
       {mobileOpen && (
         <div className="shrink-0 space-y-2 border-b border-line bg-surface px-4 py-3 md:hidden">
           {navLinks(() => setMobileOpen(false))}
+          <LanguageSwitcher className="pt-1" />
           <button type="button" onClick={logout} className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-danger-ink">
-            <LogOut className="size-4" aria-hidden /> Log Out
+            <LogOut className="size-4" aria-hidden /> {t("shell.logOut")}
           </button>
         </div>
       )}
@@ -317,11 +325,11 @@ function AdminShell({ children }: { children: ReactNode }) {
                 </span>
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-extrabold tracking-wide sm:text-base">NEW ORDER {alert.order_ref}</span>
-                    <span className="animate-pulse rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-(--alert-from)">Just placed</span>
+                    <span className="text-sm font-extrabold tracking-wide sm:text-base">{t("shell.newOrder", { ref: alert.order_ref })}</span>
+                    <span className="animate-pulse rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-(--alert-from)">{t("shell.justPlaced")}</span>
                   </div>
                   <p className="mt-0.5 text-xs text-white/90">
-                    <strong>{alert.customer_name?.trim() || "No name"}</strong> · {alert.order_type} · Total <strong>{formatINR(Number(alert.total))}</strong>
+                    <strong>{customerLabel(t, alert)}</strong> · {orderTypeLabel(t, alert)} · {t("shell.alertTotal")} <strong>{formatINR(Number(alert.total))}</strong>
                   </p>
                 </div>
               </div>
@@ -331,9 +339,9 @@ function AdminShell({ children }: { children: ReactNode }) {
                   onClick={dismissAlert}
                   className="rounded-xl bg-white px-4 py-2 text-xs font-bold text-(--alert-from) shadow transition hover:bg-white/90 active:scale-95"
                 >
-                  Open Orders
+                  {t("shell.openOrders")}
                 </Link>
-                <button type="button" onClick={dismissAlert} aria-label="Dismiss alert" className="rounded-xl p-2 text-white/80 transition hover:bg-white/10 hover:text-white">
+                <button type="button" onClick={dismissAlert} aria-label={t("shell.dismissAlert")} className="rounded-xl p-2 text-white/80 transition hover:bg-white/10 hover:text-white">
                   <X className="size-5" aria-hidden />
                 </button>
               </div>
@@ -343,15 +351,14 @@ function AdminShell({ children }: { children: ReactNode }) {
         {showMfaNudge && (
           <div className="mb-6 flex flex-col gap-2 rounded-2xl border border-warning/40 bg-warning-soft p-4 text-sm text-warning-ink sm:flex-row sm:items-center sm:justify-between">
             <p>
-              <strong>Protect customer data:</strong> managers can see every customer&apos;s phone number and address. Turn on two-step verification
-              so a leaked password alone can&apos;t open the portal.
+              <strong>{t("shell.mfaTitle")}</strong> {t("shell.mfaBody")}
             </p>
             <div className="flex shrink-0 gap-2">
               <Link href="/admin/security" className="rounded-xl bg-surface px-3 py-1.5 text-xs font-bold text-ink shadow-card">
-                Set it up
+                {t("shell.mfaSetUp")}
               </Link>
               <button type="button" onClick={() => setMfaNudgeHidden(true)} className="rounded-xl px-2 py-1.5 text-xs font-semibold hover:bg-black/5">
-                Later
+                {t("shell.mfaLater")}
               </button>
             </div>
           </div>

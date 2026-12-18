@@ -7,6 +7,8 @@ import { Card, CardTitle, EmptyState, Field, Loading, Notice, PageHeader, errorT
 import { fmtDateTime } from "@/lib/admin/types";
 import { cn } from "@shared/lib/format";
 import { apiGet, apiPost } from "@/lib/api";
+import { useT } from "@/lib/i18n/I18nProvider";
+import type { MessageKey } from "@/lib/i18n/en";
 
 type Role = "owner" | "manager" | "staff";
 
@@ -21,10 +23,10 @@ interface Member {
   is_you: boolean;
 }
 
-const ROLES: { value: Role; label: string; can: string }[] = [
-  { value: "staff", label: "Staff", can: "Orders, bookings and sold-out switches" },
-  { value: "manager", label: "Manager", can: "Also menu, offers, timings, refunds, contacts and exports" },
-  { value: "owner", label: "Owner", can: "Everything, including this team page" },
+const ROLES: { value: Role; label: MessageKey; can: MessageKey }[] = [
+  { value: "staff", label: "role.staff", can: "st.canStaff" },
+  { value: "manager", label: "role.manager", can: "st.canManager" },
+  { value: "owner", label: "role.owner", can: "st.canOwner" },
 ];
 
 /**
@@ -35,6 +37,7 @@ const ROLES: { value: Role; label: string; can: string }[] = [
  */
 export default function StaffPage() {
   const { role } = useAdmin();
+  const t = useT();
   const isOwner = role === "owner";
   const [members, setMembers] = useState<Member[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -68,9 +71,9 @@ export default function StaffPage() {
     setHandover(null);
     const addr = email.trim().toLowerCase();
     const who = name.replace(/\s+/g, " ").trim();
-    if (!who) return setError("Enter their name.");
+    if (!who) return setError(t("st.errName"));
     if (members?.some((m) => m.email.toLowerCase() === addr)) {
-      return setError(`${addr} is already on the team. Change their role in the list below.`);
+      return setError(t("st.errOnTeam", { email: addr }));
     }
     setAdding(true);
     try {
@@ -82,7 +85,7 @@ export default function StaffPage() {
         setHandover({ email: addr, password: data.temporary_password });
         setCopied(false);
       } else {
-        setSuccess(`${who} (${addr}) already had an account, so they can sign in with their usual password. They now have ${newRole} access.`);
+        setSuccess(t("st.hadAccount", { who, email: addr, role: t(`role.${newRole}`) }));
       }
       await load();
     } catch (e2) {
@@ -107,32 +110,32 @@ export default function StaffPage() {
     }
   };
 
-  const askName = (m: Member) => window.prompt(`Name for ${m.email}`, m.name ?? "")?.replace(/\s+/g, " ").trim().slice(0, 60);
+  const askName = (m: Member) => window.prompt(t("st.namePrompt", { email: m.email }), m.name ?? "")?.replace(/\s+/g, " ").trim().slice(0, 60);
 
   const changeRole = async (m: Member, next: Role) => {
     if (next === m.role) return;
-    if (next === "owner" && !window.confirm(`Make ${m.email} an owner? Owners can do everything, including removing you from the team.`)) return;
+    if (next === "owner" && !window.confirm(t("st.confirmOwner", { email: m.email }))) return;
     const who = m.name ?? askName(m);
-    if (!who) return setError("Add their name first (the pencil button), then change the role.");
-    await save(m, next, who, `${who} is now ${next === "owner" ? "an owner" : `a ${next}`}.`);
+    if (!who) return setError(t("st.nameFirst"));
+    await save(m, next, who, t("st.nowRole", { who, role: t(`role.${next}`) }));
   };
 
   const rename = async (m: Member) => {
     const who = askName(m);
     if (!who || who === m.name) return;
-    await save(m, m.role, who, `Saved: ${who}.`);
+    await save(m, m.role, who, t("st.savedName", { who }));
   };
 
   const saveLimit = async (e: FormEvent) => {
     e.preventDefault();
     const pct = Number(discLimit);
-    if (discLimit === null || discLimit.trim() === "" || !Number.isFinite(pct) || pct < 0 || pct > 100) return setError("Enter a percentage from 0 to 100.");
+    if (discLimit === null || discLimit.trim() === "" || !Number.isFinite(pct) || pct < 0 || pct > 100) return setError(t("st.errPct"));
     setSavingLimit(true);
     setError(null);
     setSuccess(null);
     try {
       await apiPost("staff/discount-limit", { pct });
-      setSuccess(pct > 0 ? `Staff can now give up to ${pct}% off on counter orders.` : "Staff can no longer give discounts; managers and owners still can.");
+      setSuccess(pct > 0 ? t("st.limitSet", { pct }) : t("st.limitZero"));
     } catch (e2) {
       setError(errorText(e2));
     } finally {
@@ -141,13 +144,13 @@ export default function StaffPage() {
   };
 
   const remove = async (m: Member) => {
-    if (!window.confirm(`Remove ${m.name ?? m.email} from the team? They lose access to this portal straight away. Their login itself is kept, so you can add them back later.`)) return;
+    if (!window.confirm(t("st.confirmRemove", { who: m.name ?? m.email }))) return;
     setBusyId(m.user_id);
     setError(null);
     setSuccess(null);
     try {
       await apiPost("staff/remove", { userId: m.user_id });
-      setSuccess(`${m.name ?? m.email} no longer has access.`);
+      setSuccess(t("st.removed", { who: m.name ?? m.email }));
       await load();
     } catch (e) {
       setError(errorText(e));
@@ -170,12 +173,12 @@ export default function StaffPage() {
 
   return (
     <div>
-      <PageHeader title="Staff" description="Who can sign in to this portal, and what each person can do." />
+      <PageHeader title={t("nav.staff")} description={t("st.description")} />
 
       {!isOwner ? (
-        <Notice tone="info">Only the owner can add or remove team members.</Notice>
+        <Notice tone="info">{t("st.ownerOnly")}</Notice>
       ) : !members ? (
-        <Loading label="Loading team…" />
+        <Loading label={t("st.loading")} />
       ) : (
         <div className="space-y-5">
           {error && <Notice tone="error">{error}</Notice>}
@@ -183,17 +186,17 @@ export default function StaffPage() {
 
           {handover && (
             <Card className="border-brand/40 bg-brand-soft/40">
-              <CardTitle icon={<KeyRound className="size-4 text-brand-text" aria-hidden />}>Account created: hand these over now</CardTitle>
+              <CardTitle icon={<KeyRound className="size-4 text-brand-text" aria-hidden />}>{t("st.createdTitle")}</CardTitle>
               <p className="text-sm text-ink-muted">
-                This temporary password is shown <strong className="text-ink">only once</strong>. Give it to {handover.email} in person or by a private
-                message. They should change it under Account Security after signing in.
+                {t("st.onceBefore")} <strong className="text-ink">{t("st.once")}</strong>
+                {t("st.onceAfter", { email: handover.email })}
               </p>
               <dl className="mt-3 grid gap-2 rounded-xl border border-line bg-surface p-3 text-sm sm:grid-cols-[auto_1fr]">
-                <dt className="font-semibold text-ink-muted">Sign-in page</dt>
+                <dt className="font-semibold text-ink-muted">{t("st.signInPage")}</dt>
                 <dd className="break-all text-ink">{typeof window !== "undefined" ? `${window.location.origin}/admin/login` : "/admin/login"}</dd>
-                <dt className="font-semibold text-ink-muted">Email</dt>
+                <dt className="font-semibold text-ink-muted">{t("st.email")}</dt>
                 <dd className="break-all text-ink">{handover.email}</dd>
-                <dt className="font-semibold text-ink-muted">Temporary password</dt>
+                <dt className="font-semibold text-ink-muted">{t("st.tempPassword")}</dt>
                 <dd className="font-mono text-base font-bold tracking-wide text-ink">{handover.password}</dd>
               </dl>
               <div className="mt-3 flex flex-wrap gap-2">
@@ -202,23 +205,23 @@ export default function StaffPage() {
                   onClick={copyHandover}
                   className="flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-on-brand transition hover:bg-brand-hover"
                 >
-                  <Copy className="size-4" aria-hidden /> {copied ? "Copied" : "Copy details"}
+                  <Copy className="size-4" aria-hidden /> {copied ? t("common.copied") : t("st.copyDetails")}
                 </button>
                 <button
                   type="button"
                   onClick={() => setHandover(null)}
                   className="rounded-xl border border-line px-4 py-2 text-sm font-semibold text-ink-muted transition hover:bg-surface-2"
                 >
-                  Done, hide it
+                  {t("st.hide")}
                 </button>
               </div>
             </Card>
           )}
 
           <Card>
-            <CardTitle icon={<UserPlus className="size-4 text-brand-text" aria-hidden />}>Add a team member</CardTitle>
+            <CardTitle icon={<UserPlus className="size-4 text-brand-text" aria-hidden />}>{t("st.addTitle")}</CardTitle>
             <form onSubmit={add} className="grid gap-3 sm:grid-cols-[1fr_1fr_10rem_auto] sm:items-end">
-              <Field label="Name" htmlFor="staff-name">
+              <Field label={t("st.name")} htmlFor="staff-name">
                 <input
                   id="staff-name"
                   required
@@ -230,7 +233,7 @@ export default function StaffPage() {
                   className={inputClass}
                 />
               </Field>
-              <Field label="Email" htmlFor="staff-email">
+              <Field label={t("st.email")} htmlFor="staff-email">
                 <input
                   id="staff-email"
                   type="email"
@@ -243,11 +246,11 @@ export default function StaffPage() {
                   className={inputClass}
                 />
               </Field>
-              <Field label="Role" htmlFor="staff-role">
+              <Field label={t("st.role")} htmlFor="staff-role">
                 <select id="staff-role" value={newRole} onChange={(e) => setNewRole(e.target.value as Role)} className={inputClass}>
                   {ROLES.map((r) => (
                     <option key={r.value} value={r.value}>
-                      {r.label}
+                      {t(r.label)}
                     </option>
                   ))}
                 </select>
@@ -257,27 +260,26 @@ export default function StaffPage() {
                 disabled={adding}
                 className="flex items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-on-brand shadow-sm transition hover:bg-brand-hover disabled:opacity-60"
               >
-                <UserPlus className="size-4" aria-hidden /> {adding ? "Adding…" : "Add"}
+                <UserPlus className="size-4" aria-hidden /> {adding ? t("st.adding") : t("st.add")}
               </button>
             </form>
             <ul className="mt-3 grid gap-1 text-xs text-ink-muted sm:grid-cols-3">
               {ROLES.map((r) => (
                 <li key={r.value}>
-                  <strong className="text-ink">{r.label}:</strong> {r.can}
+                  <strong className="text-ink">{t(r.label)}:</strong> {t(r.can)}
                 </li>
               ))}
             </ul>
             <p className="mt-2 text-[11px] text-ink-subtle">
-              New people get a login with a temporary password, shown to you once. Someone who already has a login (for example at another cafe on the
-              platform) just gets access here and keeps their password.
+              {t("st.newPeople")}
             </p>
           </Card>
 
           {discLimit !== null && (
             <Card>
-              <CardTitle icon={<BadgePercent className="size-4 text-brand-text" aria-hidden />}>Discounts on counter orders</CardTitle>
+              <CardTitle icon={<BadgePercent className="size-4 text-brand-text" aria-hidden />}>{t("st.discTitle")}</CardTitle>
               <form onSubmit={saveLimit} className="flex flex-wrap items-end gap-3">
-                <Field label="Most a staff member can give (% of the bill)" htmlFor="staff-disc">
+                <Field label={t("st.discField")} htmlFor="staff-disc">
                   <input
                     id="staff-disc"
                     inputMode="decimal"
@@ -291,52 +293,51 @@ export default function StaffPage() {
                   disabled={savingLimit}
                   className="rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-on-brand shadow-sm transition hover:bg-brand-hover disabled:opacity-60"
                 >
-                  {savingLimit ? "Saving…" : "Save"}
+                  {savingLimit ? t("common.saving") : t("common.save")}
                 </button>
               </form>
               <p className="mt-2 text-[11px] text-ink-subtle">
-                0 means only managers and owners can give discounts. Managers and owners have no limit. Every discount needs a reason and is saved on the
-                order with the name of the person who gave it.
+                {t("st.discNote")}
               </p>
             </Card>
           )}
 
           <Card>
-            <CardTitle icon={<Users className="size-4 text-brand-text" aria-hidden />}>Team ({members.length})</CardTitle>
+            <CardTitle icon={<Users className="size-4 text-brand-text" aria-hidden />}>{t("st.team", { n: members.length })}</CardTitle>
             {members.length === 0 ? (
-              <EmptyState icon={<Users className="size-6" aria-hidden />} title="No one listed" />
+              <EmptyState icon={<Users className="size-6" aria-hidden />} title={t("st.noOne")} />
             ) : (
               <ul className="divide-y divide-line">
                 {members.map((m) => (
                   <li key={m.user_id} className={cn("flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between", busyId === m.user_id && "opacity-60")}>
                     <div className="min-w-0">
                       <p className="flex flex-wrap items-center gap-2 break-all text-sm font-semibold text-ink">
-                        {m.name ?? <span className="italic text-ink-subtle">No name yet</span>}
+                        {m.name ?? <span className="italic text-ink-subtle">{t("st.noName")}</span>}
                         <button
                           type="button"
                           onClick={() => void rename(m)}
                           disabled={busyId === m.user_id}
-                          aria-label={`Edit name for ${m.email}`}
-                          title="Edit name"
+                          aria-label={t("st.editNameFor", { email: m.email })}
+                          title={t("st.editName")}
                           className="rounded-lg p-1 text-ink-subtle transition hover:bg-surface-2 hover:text-brand-text"
                         >
                           <Pencil className="size-3.5" aria-hidden />
                         </button>
-                        {m.is_you && <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-bold uppercase text-brand-soft-ink">You</span>}
+                        {m.is_you && <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-bold uppercase text-brand-soft-ink">{t("st.you")}</span>}
                         {m.two_step && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[10px] font-bold text-success-ink">
-                            <ShieldCheck className="size-3" aria-hidden /> Two-step on
+                            <ShieldCheck className="size-3" aria-hidden /> {t("st.twoStep")}
                           </span>
                         )}
                       </p>
                       <p className="mt-0.5 break-all text-xs text-ink-muted">{m.email}</p>
                       <p className="mt-0.5 text-xs text-ink-subtle">
-                        Added {fmtDateTime(m.added_at)} · {m.last_sign_in_at ? `last signed in ${fmtDateTime(m.last_sign_in_at)}` : "hasn't signed in yet"}
+                        {t("st.added", { when: fmtDateTime(m.added_at) })} · {m.last_sign_in_at ? t("st.lastSignIn", { when: fmtDateTime(m.last_sign_in_at) }) : t("st.neverSignedIn")}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
                       <label className="sr-only" htmlFor={`role-${m.user_id}`}>
-                        Role for {m.email}
+                        {t("st.roleFor", { email: m.email })}
                       </label>
                       <select
                         id={`role-${m.user_id}`}
@@ -344,11 +345,11 @@ export default function StaffPage() {
                         disabled={m.is_you || m.role === "owner" || busyId === m.user_id}
                         onChange={(e) => void changeRole(m, e.target.value as Role)}
                         className={cn(inputClass, "w-32")}
-                        title={m.is_you ? "You can't change your own role" : m.role === "owner" ? "An owner's role can only be changed by the platform team" : undefined}
+                        title={m.is_you ? t("st.ownRole") : m.role === "owner" ? t("st.ownerRole") : undefined}
                       >
                         {ROLES.map((r) => (
                           <option key={r.value} value={r.value}>
-                            {r.label}
+                            {t(r.label)}
                           </option>
                         ))}
                       </select>
@@ -356,8 +357,8 @@ export default function StaffPage() {
                         type="button"
                         onClick={() => void remove(m)}
                         disabled={m.is_you || m.role === "owner" || busyId === m.user_id}
-                        aria-label={`Remove ${m.email}`}
-                        title={m.is_you ? "You can't remove yourself" : m.role === "owner" ? "An owner can only be removed by the platform team" : "Remove from team"}
+                        aria-label={t("st.removeLabel", { email: m.email })}
+                        title={m.is_you ? t("st.removeSelf") : m.role === "owner" ? t("st.removeOwner") : t("st.removeFromTeam")}
                         className="rounded-xl border border-line p-2 text-danger transition hover:bg-danger/10 disabled:opacity-40"
                       >
                         <Trash2 className="size-4" aria-hidden />

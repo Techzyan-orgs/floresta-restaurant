@@ -10,6 +10,8 @@ import { printDailyClose } from "@/lib/admin/bill";
 import { downloadCsv, toCsv } from "@/lib/admin/csv";
 import type { DailyClose } from "@/lib/admin/reports";
 import { PAYMENT_MODE_LABEL, orderTypeLabel } from "@/lib/admin/types";
+import { useT } from "@/lib/i18n/I18nProvider";
+import * as L from "@/lib/i18n/labels";
 
 type Res = { date: string; outlet: string; truncated: boolean; report: DailyClose };
 
@@ -25,6 +27,7 @@ export function DailyCloseModal({ open, onClose }: { open: boolean; onClose: () 
 }
 
 function DailyCloseView() {
+  const t = useT();
   const [date, setDate] = useState(todayIst);
   const [data, setData] = useState<Res | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -66,12 +69,12 @@ function DailyCloseView() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 id="dayclose-title" className="font-display text-lg font-semibold text-ink">
-            Daily closing report
+            {t("dc.title")}
           </h2>
-          <p className="text-xs text-ink-subtle">Orders placed and money recorded on the day (India time), for this outlet.</p>
+          <p className="text-xs text-ink-subtle">{t("dc.hint")}</p>
         </div>
         <div className="flex items-center gap-2">
-          <input type="date" value={date} max={todayIst()} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Day" className={cn(inputClass, "w-auto")} />
+          <input type="date" value={date} max={todayIst()} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label={t("dc.day")} className={cn(inputClass, "w-auto")} />
           <button
             type="button"
             disabled={!r}
@@ -86,55 +89,55 @@ function DailyCloseView() {
             onClick={() => data && setPopup(!printDailyClose(data.report, { date: data.date, outlet: data.outlet }))}
             className="flex items-center gap-1.5 rounded-xl bg-brand px-3 py-2 text-xs font-bold text-on-brand hover:bg-brand-hover disabled:opacity-50"
           >
-            <Printer className="size-3.5" aria-hidden /> Print
+            <Printer className="size-3.5" aria-hidden /> {t("common.print")}
           </button>
         </div>
       </div>
-      {popup && <Notice tone="error">Your browser blocked the print window. Allow pop-ups for this site, then try again.</Notice>}
+      {popup && <Notice tone="error">{t("dc.popup")}</Notice>}
       {error && <Notice tone="error">{error}</Notice>}
       {!data && !error && <Loading />}
-      {data?.truncated && <Notice tone="error">More than 5,000 orders on this day: the report is incomplete.</Notice>}
+      {data?.truncated && <Notice tone="error">{t("dc.truncated")}</Notice>}
       {r && (
         <div className="grid grid-cols-1 gap-4 text-sm md:grid-cols-2">
-          <Box title="Sales">
-            <Row k={`Orders (${r.orders.count})`} v={r.orders.gross} strong />
-            {r.byType.map((t) => (
-              <Row key={t.type} k={`${orderTypeLabel({ order_type: t.type, attributes: {} })} (${t.count})`} v={t.total} sub />
+          <Box title={t("dc.sales")}>
+            <Row k={t("dc.orders", { n: r.orders.count })} v={r.orders.gross} strong />
+            {r.byType.map((bt) => (
+              <Row key={bt.type} k={`${L.orderTypeLabel(t, { order_type: bt.type, attributes: {} })} (${bt.count})`} v={bt.total} sub />
             ))}
-            <Row k="Discounts given" v={r.orders.discount} />
-            <Row k="GST in sales" v={r.orders.gst} />
-            <Row k={`Cancelled (${r.cancelled.count})`} v={r.cancelled.total} />
-            <Row k={`Refunded (${r.refunded.count})`} v={r.refunded.total} />
+            <Row k={t("dc.discounts")} v={r.orders.discount} />
+            <Row k={t("dc.gst")} v={r.orders.gst} />
+            <Row k={t("dc.cancelled", { n: r.cancelled.count })} v={r.cancelled.total} />
+            <Row k={t("dc.refunded", { n: r.refunded.count })} v={r.refunded.total} />
           </Box>
-          <Box title="Money received today">
-            {r.received.length === 0 && <p className="text-ink-subtle">No payments recorded.</p>}
+          <Box title={t("dc.received")}>
+            {r.received.length === 0 && <p className="text-ink-subtle">{t("dc.noPayments")}</p>}
             {r.received.map((m) => (
-              <Row key={m.method} k={`${PAYMENT_MODE_LABEL[m.method]} (${m.count})`} v={m.amount} />
+              <Row key={m.method} k={`${L.paymentModeLabel(t, m.method)} (${m.count})`} v={m.amount} />
             ))}
-            <Row k="Total received" v={r.receivedTotal} strong />
+            <Row k={t("dc.totalReceived")} v={r.receivedTotal} strong />
             {r.paidNoEntry.length > 0 && (
               <>
-                <p className="mt-2 text-xs text-ink-muted">Marked paid without an amount entry (counted at the full bill):</p>
+                <p className="mt-2 text-xs text-ink-muted">{t("dc.paidNoEntry")}</p>
                 {r.paidNoEntry.map((m) => (
-                  <Row key={m.method} k={`${PAYMENT_MODE_LABEL[m.method]} (${m.count})`} v={m.amount} sub />
+                  <Row key={m.method} k={`${L.paymentModeLabel(t, m.method)} (${m.count})`} v={m.amount} sub />
                 ))}
               </>
             )}
-            <p className="mt-2 text-xs text-ink-subtle">Includes part payments for orders from earlier days. Count the cash drawer against “Cash”.</p>
+            <p className="mt-2 text-xs text-ink-subtle">{t("dc.drawer")}</p>
           </Box>
           {r.voided.length > 0 && (
-            <Box title="Voided payments">
+            <Box title={t("dc.voided")}>
               {r.voided.map((v, i) => (
-                <Row key={i} k={`${v.order_ref} · ${PAYMENT_MODE_LABEL[v.method]}${v.reason ? ` · ${v.reason}` : ""}`} v={v.amount} />
+                <Row key={i} k={`${v.order_ref} · ${L.paymentModeLabel(t, v.method)}${v.reason ? ` · ${v.reason}` : ""}`} v={v.amount} />
               ))}
             </Box>
           )}
-          <Box title={`Still due (${r.dues.length})`}>
-            {r.dues.length === 0 && <p className="text-ink-subtle">Everything from this day is paid.</p>}
+          <Box title={t("dc.stillDue", { n: r.dues.length })}>
+            {r.dues.length === 0 && <p className="text-ink-subtle">{t("dc.allPaid")}</p>}
             {r.dues.map((d) => (
               <Row key={d.order_ref} k={`${d.order_ref}${d.name ? ` · ${d.name}` : ""}${d.phone && d.phone !== "0000000000" ? ` · ${d.phone}` : ""}`} v={d.due} />
             ))}
-            {r.dues.length > 0 && <Row k="Total due" v={r.duesTotal} strong />}
+            {r.dues.length > 0 && <Row k={t("dc.totalDue")} v={r.duesTotal} strong />}
           </Box>
         </div>
       )}
