@@ -25,7 +25,7 @@ export const site = {
   motto: "Dine in the jungle, right in Kolkata",
   celebrationTagline: "You celebrate, the forest sets the table.",
   description:
-    "Floresta is a forest-themed cafe and restaurant in Kolkata with a jungle ambience: lush trees, hanging vines and firefly lights, delicious food and a vibe made for dates, friends and celebrations.",
+    "Floresta is a forest-themed restaurant and cafe in Baguiati, Kolkata, with a jungle ambience: lush trees, hanging vines and firefly lights, delicious food and a vibe made for dates, friends and celebrations.",
   /** Extra footer paragraphs (plain, factual, with the area and cuisines people search for) */
   footerAbout: [
     "Find us at EB-6, Deshbandhu Nagar in Baguiati, close to VIP Road, Kestopur and Salt Lake. We serve Chinese and Indian favourites: chilli chicken, Hakka noodles and fried rice, chicken and mutton biryani, tandoori kebabs, rich curries with naan and roti, plus mocktails, coffee and ice-cream.",
