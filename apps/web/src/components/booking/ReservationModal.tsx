@@ -31,18 +31,27 @@ const todayIST = () => new Intl.DateTimeFormat("en-CA", { timeZone: site.timezon
 export function ReservationModal({
   open,
   occasion,
+  preset = null,
   onOccasionChange,
   onClose,
 }: {
   open: boolean;
   occasion: string;
+  /** A date to fill in (e.g. a day tapped on the Christmas calendar); a new object each time */
+  preset?: { date: string } | null;
   onOccasionChange: (o: string) => void;
   onClose: () => void;
 }) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [guests, setGuests] = useState("2");
-  const [date, setDate] = useState("");
+  const [date, setDate] = useState(preset?.date ?? "");
+  // Fill in a newly requested date (adjusting state during render, not in an effect)
+  const [seenPreset, setSeenPreset] = useState(preset);
+  if (preset !== seenPreset) {
+    setSeenPreset(preset);
+    if (preset) setDate(preset.date);
+  }
   const [time, setTime] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);

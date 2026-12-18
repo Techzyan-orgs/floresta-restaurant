@@ -78,3 +78,15 @@ describe("seasonFor (Christmas campaign rolls over every year)", () => {
     expect(s.campaign.year).toBe(year);
   });
 });
+
+describe("Christmas week calendar", () => {
+  it("lists every day from Christmas Eve to New Year's Day, the four big days highlighted", () => {
+    const { campaign, today } = seasonFor("2026-12-18");
+    expect(today).toBe("2026-12-18");
+    expect(campaign.dates.map((d) => d.key)).toEqual([
+      "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01",
+    ]);
+    expect(campaign.dates.filter((d) => d.highlight).map((d) => d.label)).toEqual(["Christmas Eve", "Christmas Day", "New Year's Eve", "New Year's Day"]);
+    expect(campaign.dates[3].label).toBe("Christmas week");
+  });
+});

@@ -42,7 +42,7 @@ function festivePicks(items: MenuItem[]): MenuItem[] {
  * questions below are mirrored as FAQPage structured data.
  */
 export async function ChristmasSection({ menu, settings }: { menu: Menu; settings: StorefrontSettings }) {
-  const { phase, campaign: christmas } = await christmasSeason();
+  const { phase, campaign: christmas, today } = await christmasSeason();
   if (phase !== "during") return null;
   const { hours, closure } = settings;
 
@@ -89,7 +89,9 @@ export async function ChristmasSection({ menu, settings }: { menu: Menu; setting
     mainEntity: faqs.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
   }).replace(/</g, "\\u003c");
 
-  const monthLong = new Intl.DateTimeFormat("en-IN", { month: "long", timeZone: "UTC" });
+  const monthShort = new Intl.DateTimeFormat("en-IN", { month: "short", timeZone: "UTC" });
+  const week = christmas.dates;
+  const span = `${dayMonthOf(week[0].key)} to ${dayMonthOf(week.at(-1)!.key)}`;
   const bookRed =
     "inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-bold text-[#8B1A1A] shadow-raised transition hover:bg-honey-100 active:scale-95";
 
@@ -120,8 +122,8 @@ export async function ChristmasSection({ menu, settings }: { menu: Menu; setting
               </h2>
               <p className="text-base leading-relaxed text-white/85">
                 Looking for a <strong>Christmas party venue in Kolkata</strong> or somewhere special for <strong>Christmas Eve dinner</strong> and{" "}
-                <strong>New Year&apos;s Eve</strong>? Celebrate under fairy lights and leafy canopies at {site.name} in Baguiati, a short drive from Salt Lake
-                and New Town.
+                <strong>New Year&apos;s Eve</strong>? Celebrate any day of <strong>Christmas week</strong> ({span}) under fairy lights and leafy canopies
+                at {site.name} in Baguiati, a short drive from Salt Lake and New Town.
               </p>
               <div className="flex flex-wrap gap-3">
                 <BookButton occasion={christmas.bookingOccasion} className={bookRed}>
@@ -137,26 +139,41 @@ export async function ChristmasSection({ menu, settings }: { menu: Menu; setting
             </div>
 
             <div className="relative z-10 lg:col-span-4 lg:-ml-2 lg:mr-6">
-              <p className="mb-3 text-xs font-bold uppercase tracking-widest text-white/70">Festive dates · tap to book</p>
-              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2">
-                {christmas.dates.map((d) => (
-                  <li key={d.key}>
-                    <BookButton
-                      occasion={`${d.label} ${d.key.slice(0, 4)}`}
-                      className="flex h-full w-full flex-col overflow-hidden rounded-2xl bg-white text-left text-forest-950 shadow-card transition hover:-translate-y-0.5 hover:shadow-raised"
-                    >
-                      <span className="bg-[#C62828] px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-white">
-                        {monthLong.format(new Date(`${d.key}T12:00:00Z`))}
+              <p className="mb-3 text-xs font-bold uppercase tracking-widest text-white/70">Christmas week · tap a day to book</p>
+              <ul className="grid grid-cols-3 gap-2">
+                {week.map((d) => {
+                  const past = d.key < today;
+                  const hrs = hoursOn(d.key);
+                  const tile = (
+                    <>
+                      <span className={`flex items-center justify-between px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-white ${d.highlight ? "bg-[#C62828]" : "bg-[#C62828]/60"}`}>
+                        {monthShort.format(new Date(`${d.key}T12:00:00Z`))}
+                        <span className="font-semibold">{d.key === today ? "Today" : weekdayOf(d.key).slice(0, 3)}</span>
                       </span>
-                      <span className="flex items-baseline gap-2 px-3 pt-2">
-                        <span className="font-display text-3xl font-extrabold leading-none">{Number(d.key.slice(8))}</span>
-                        <span className="text-xs font-semibold uppercase tracking-wide text-[#C62828]">{weekdayOf(d.key)}</span>
-                      </span>
-                      <span className="px-3 pt-1 text-sm font-bold leading-tight">{d.label}</span>
-                      <span className="mt-auto px-3 pb-3 pt-1 text-[11px] font-medium text-forest-700">{hoursOn(d.key) ?? "Closed"}</span>
-                    </BookButton>
-                  </li>
-                ))}
+                      <span className="px-2 pt-1 font-display text-2xl font-extrabold leading-none">{Number(d.key.slice(8))}</span>
+                      <span className={`px-2 pt-1 text-[11px] leading-tight ${d.highlight ? "font-bold text-[#B71C1C]" : "font-semibold text-forest-800"}`}>{d.label}</span>
+                      <span className="mt-auto px-2 pb-2 pt-0.5 text-[10px] font-medium text-forest-700">{past ? "Over" : (hrs ?? "Closed")}</span>
+                    </>
+                  );
+                  const box = "flex h-full w-full flex-col overflow-hidden rounded-xl bg-white text-left text-forest-950 shadow-card";
+                  return (
+                    <li key={d.key}>
+                      {past || !hrs ? (
+                        <div className={`${box} opacity-55`} aria-label={`${weekdayOf(d.key)} ${dayMonthOf(d.key)}: ${past ? "over" : "closed"}`}>
+                          {tile}
+                        </div>
+                      ) : (
+                        <BookButton
+                          occasion={d.highlight ? `${d.label} ${d.key.slice(0, 4)}` : christmas.bookingOccasion}
+                          date={d.key}
+                          className={`${box} transition hover:-translate-y-0.5 hover:shadow-raised`}
+                        >
+                          {tile}
+                        </BookButton>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
               <p className="mt-3 text-xs text-white/70">Tables go fast in the last week of December, so book ahead.</p>
             </div>

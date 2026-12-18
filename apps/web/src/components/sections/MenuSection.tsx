@@ -1,4 +1,5 @@
 import { Sparkles } from "lucide-react";
+import Link from "next/link";
 import { site } from "@shared/config/site";
 import type { Menu } from "@/data/menu/types";
 import { ForestEdge } from "@/components/forest/ForestEdge";
@@ -28,6 +29,13 @@ export function MenuSection({ menu }: { menu: Menu }) {
         <MenuCardViewer />
 
         <MenuExplorer menu={menu} />
+
+        {/* Every dish on one plain page (also what search engines and AI agents read) */}
+        <p className="mt-6 text-center text-sm">
+          <Link href="/menu" className="font-semibold text-brand-text underline-offset-2 hover:underline">
+            See the full menu &amp; prices on one page
+          </Link>
+        </p>
 
         {/* Bottom menu notice */}
         <div className="mt-12 rounded-2xl border border-line bg-surface-2/70 p-6 text-center">

@@ -9,6 +9,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 1,
       images: site.gallery.map((g) => new URL(g.image, site.url).toString()),
     },
+    { url: new URL("/menu", site.url).toString(), changeFrequency: "weekly", priority: 0.9 },
     ...["/privacy", "/terms", "/refund-policy"].map((path) => ({
       url: new URL(path, site.url).toString(),
       changeFrequency: "yearly" as const,

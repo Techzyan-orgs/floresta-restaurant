@@ -8,18 +8,21 @@ import { ReservationModal } from "./ReservationModal";
 export function BookingProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [occasion, setOccasion] = useState("Table reservation");
+  // A new object on every open that names a date, so the form fills it in each time
+  const [preset, setPreset] = useState<{ date: string } | null>(null);
 
   return (
     <BookingContext.Provider
       value={{
-        openBooking: (o) => {
+        openBooking: (o, date) => {
           if (o) setOccasion(o);
+          if (date) setPreset({ date });
           setOpen(true);
         },
       }}
     >
       {children}
-      <ReservationModal open={open} occasion={occasion} onOccasionChange={setOccasion} onClose={() => setOpen(false)} />
+      <ReservationModal open={open} occasion={occasion} preset={preset} onOccasionChange={setOccasion} onClose={() => setOpen(false)} />
     </BookingContext.Provider>
   );
 }

@@ -6,19 +6,19 @@ const todayKey = () =>
   new Intl.DateTimeFormat("en-CA", { timeZone: site.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
 /** Which campaign applies on a day ("YYYY-MM-DD", IST), and whether it is showing. Pure, for tests. */
-export function seasonFor(today: string): { phase: "before" | "during" | "after"; campaign: ChristmasCampaign } {
+export function seasonFor(today: string): { phase: "before" | "during" | "after"; campaign: ChristmasCampaign; today: string } {
   const year = Number(today.slice(0, 4));
   // 1 January still belongs to the season that started the previous November
   const campaign = christmasCampaign(today <= `${year}-01-01` ? year - 1 : year);
   const phase = today < campaign.showFrom ? "before" : today > campaign.showUntil ? "after" : "during";
-  return { phase, campaign };
+  return { phase, campaign, today };
 }
 
 /**
  * The Christmas campaign window (IST). Cached for an hour, so pages stay
  * prerendered and still switch on and off by themselves, every year.
  */
-export async function christmasSeason(): Promise<{ phase: "before" | "during" | "after"; campaign: ChristmasCampaign }> {
+export async function christmasSeason(): Promise<{ phase: "before" | "during" | "after"; campaign: ChristmasCampaign; today: string }> {
   "use cache";
   cacheLife("hours");
   return seasonFor(todayKey());

@@ -23,6 +23,7 @@ async function CopyrightYear() {
 const quickLinks = [
   { label: "Home", href: "/#hero" },
   { label: "Our menu & prices", href: "/#menu" },
+  { label: "Full menu on one page", href: "/menu" },
   { label: "Chef's specials", href: "/#specialties" },
   { label: "Party bookings", href: "/#occasions" },
   { label: "Forest ambience", href: "/#gallery" },

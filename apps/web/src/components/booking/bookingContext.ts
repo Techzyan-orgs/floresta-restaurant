@@ -8,8 +8,8 @@ import { createContext, useContext } from "react";
  * already-mounted buttons pointing at a stale one.
  */
 export interface BookingContextValue {
-  /** Opens the reservation modal, optionally pre-selecting an occasion */
-  openBooking: (occasion?: string) => void;
+  /** Opens the reservation modal, optionally pre-selecting an occasion and a date ("YYYY-MM-DD") */
+  openBooking: (occasion?: string, date?: string) => void;
 }
 
 export const BookingContext = createContext<BookingContextValue | null>(null);

@@ -147,7 +147,7 @@ export function restaurantJsonLd(menu: Menu, openingHours: Record<DayKey, Openin
     hasMap: `https://www.google.com/maps/place/?q=place_id:${site.googlePlaceId}`,
     openingHoursSpecification: hours,
     acceptsReservations: true,
-    hasMenu: `${site.url}/#menu`,
+    hasMenu: `${site.url}/menu`,
     amenityFeature: [
       { "@type": "LocationFeatureSpecification", name: "Forest & jungle themed ambience", value: true },
       { "@type": "LocationFeatureSpecification", name: "Party & event hosting", value: true },
