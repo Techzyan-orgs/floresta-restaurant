@@ -146,7 +146,7 @@ export async function ChristmasSection({ menu, settings }: { menu: Menu; setting
                   const hrs = hoursOn(d.key);
                   const tile = (
                     <>
-                      <span className={`flex items-center justify-between px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-white ${d.highlight ? "bg-[#C62828]" : "bg-[#C62828]/60"}`}>
+                      <span className="flex items-center justify-between bg-[#C62828] px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-white">
                         {monthShort.format(new Date(`${d.key}T12:00:00Z`))}
                         <span className="font-semibold">{d.key === today ? "Today" : weekdayOf(d.key).slice(0, 3)}</span>
                       </span>
