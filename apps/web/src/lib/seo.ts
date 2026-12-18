@@ -1,5 +1,7 @@
 import { site, type DayKey, type OpeningHours } from "@shared/config/site";
 import type { Menu } from "@/data/menu/types";
+import type { ActiveOffer } from "@/lib/server/storefront";
+import { describeSchedule } from "@shared/lib/offerSchedule";
 
 /**
  * Local-SEO content shared by metadata and structured data.
@@ -51,6 +53,42 @@ export const SEO_KEYWORDS = [
   "Floresta Kolkata",
 ];
 
+const istDate = (iso: string) =>
+  new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: site.timezone }).format(new Date(iso));
+
+/**
+ * One sentence on the running or upcoming special offer, put at the start of the homepage
+ * description so a search result shows it ("Now on: Weekend Feast, 20% OFF till 24 Dec.").
+ * It says only what the offer banner on the page already says.
+ */
+export function offerSeoLine(offer: ActiveOffer | null): string | null {
+  if (!offer) return null;
+  const deal = offer.discountType === "none" ? offer.title : `${offer.title}, ${offer.discountLabel}`;
+  const when = offer.upcomingAtRender
+    ? `from ${istDate(offer.startsAt)}`
+    : (describeSchedule(offer.schedule)?.replace(/^Every/, "every") ?? null) || `till ${istDate(offer.endsAt)}`;
+  const code = offer.couponCode ? ` Use code ${offer.couponCode}.` : "";
+  return `${offer.upcomingAtRender ? "Coming soon" : "Now on"}: ${deal} ${when}.${code}`;
+}
+
+/** schema.org Offer for the special offer (the Restaurant's makesOffer) */
+function offerJsonLd(offer: ActiveOffer) {
+  return {
+    "@type": "Offer",
+    name: offer.title,
+    description: [offer.discountLabel, offer.description, offer.minOrder ? `Minimum order ₹${offer.minOrder}.` : null, offer.couponCode ? `Code ${offer.couponCode}.` : null]
+      .filter(Boolean)
+      .join(" "),
+    url: `${site.url}/#menu`,
+    priceCurrency: site.currency,
+    validFrom: offer.startsAt,
+    validThrough: offer.endsAt,
+    availabilityStarts: offer.startsAt,
+    availabilityEnds: offer.endsAt,
+    seller: { "@id": `${site.url}/#restaurant` },
+  };
+}
+
 const SCHEMA_DAY: Record<DayKey, string> = {
   mon: "Monday",
   tue: "Tuesday",
@@ -62,7 +100,7 @@ const SCHEMA_DAY: Record<DayKey, string> = {
 };
 
 /** schema.org Restaurant markup (Google's local results and rich snippets read this). */
-export function restaurantJsonLd(menu: Menu, openingHours: Record<DayKey, OpeningHours> = site.hours) {
+export function restaurantJsonLd(menu: Menu, openingHours: Record<DayKey, OpeningHours> = site.hours, offer: ActiveOffer | null = null) {
   const prices = menu.items.map((i) => i.price);
   const images = menu.items.filter((i) => i.imageUrl).map((i) => new URL(i.imageUrl!, site.url).toString());
   const hours = (Object.keys(openingHours) as DayKey[])
@@ -116,6 +154,7 @@ export function restaurantJsonLd(menu: Menu, openingHours: Record<DayKey, Openin
       { "@type": "LocationFeatureSpecification", name: "Home delivery & takeaway", value: true },
     ],
     sameAs: [site.contact.instagramUrl, site.contact.facebookUrl],
+    ...(offer ? { makesOffer: [offerJsonLd(offer)] } : {}),
     ...(site.rating
       ? { aggregateRating: { "@type": "AggregateRating", ratingValue: site.rating.value, reviewCount: site.rating.count } }
       : {}),

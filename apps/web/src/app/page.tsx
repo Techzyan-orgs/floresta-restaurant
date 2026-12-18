@@ -26,7 +26,7 @@ import { getMenu } from "@/data/menu/repository";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { christmasSeason } from "@/lib/festive";
-import { SEO_DESCRIPTION, SEO_KEYWORDS, restaurantJsonLd } from "@/lib/seo";
+import { SEO_DESCRIPTION, SEO_KEYWORDS, offerSeoLine, restaurantJsonLd } from "@/lib/seo";
 import { getActiveOffer, getStorefrontSettings } from "@/lib/server/storefront";
 
 /**
@@ -35,11 +35,16 @@ import { getActiveOffer, getStorefrontSettings } from "@/lib/server/storefront";
  * Eve in Kolkata). The rest of the year they are the usual ones from the layout.
  */
 export async function generateMetadata(): Promise<Metadata> {
-  const { phase } = await christmasSeason();
-  if (phase !== "during") return {};
+  const [{ phase }, offer] = await Promise.all([christmasSeason(), getActiveOffer()]);
+  // A running or upcoming special offer leads the description (search results show it)
+  const offerLine = offerSeoLine(offer);
+  const lead = offerLine ? `${offerLine} ` : "";
+  if (phase !== "during") {
+    return offerLine ? { description: lead + SEO_DESCRIPTION } : {};
+  }
   return {
     description:
-      `Christmas & New Year at ${site.name}, Baguiati: Christmas parties, Christmas Eve dinner and New Year's Eve in ` +
+      `${lead}Christmas & New Year at ${site.name}, Baguiati: Christmas parties, Christmas Eve dinner and New Year's Eve in ` +
       `Kolkata's forest-themed cafe. ${SEO_DESCRIPTION}`,
     keywords: [
       "Christmas party venue Kolkata",
@@ -91,7 +96,7 @@ async function Storefront() {
   const picks = available.filter((i) => i.badges?.includes("chefs-pick")).sort((a, b) => Number(!!(b.imageUrl ?? showcasePhoto(b.name))) - Number(!!(a.imageUrl ?? showcasePhoto(a.name))));
   const heroDish = picks.find((i) => i.id === site.heroDishId) ?? picks[0] ?? null;
   const specials = picks.filter((i) => i !== heroDish).slice(0, 3);
-  const jsonLd = JSON.stringify(restaurantJsonLd(menu, settings.hours)).replace(/</g, "\\u003c");
+  const jsonLd = JSON.stringify(restaurantJsonLd(menu, settings.hours, offer)).replace(/</g, "\\u003c");
 
   return (
     <StoreSettingsProvider settings={settings}>
