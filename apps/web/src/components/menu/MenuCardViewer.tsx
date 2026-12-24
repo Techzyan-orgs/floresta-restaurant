@@ -14,6 +14,7 @@ import p5 from "@/data/menu/page-06-rice-indian-veg-dal.png";
 import p6 from "@/data/menu/page-07-indian-mains-biriyani.png";
 import p7 from "@/data/menu/page-08-tandoor.png";
 import p8 from "@/data/menu/page-09-breads-sides-drinks-desserts.png";
+import backCover from "@/data/menu/page-10-back-cover.png";
 
 const PAGES: { src: StaticImageData; title: string }[] = [
   { src: p1, title: "Soups & veg starters" },
@@ -35,11 +36,11 @@ type Face = { kind: "cover" } | { kind: "back" } | { kind: "page"; index: number
  * Leaves of the book. A leaf is one sheet: its front shows on the right, and once
  * turned its back shows on the left, exactly like paper.
  * - Spread (wide screens): cover | p1·p2 | p3·p4 | p5·p6 | p7·p8 | back cover
- * - Single (phones): one page at a time, the back of each sheet is plain paper
+ * - Single (phones): one page at a time ending on the back cover; the back of each sheet is plain paper
  */
 function leavesFor(spread: boolean): { front: Face; back: Face }[] {
   if (!spread) {
-    return [{ front: { kind: "cover" }, back: { kind: "paper" } }, ...PAGES.map((_, i) => ({ front: { kind: "page", index: i } as Face, back: { kind: "paper" } as Face }))];
+    return [{ front: { kind: "cover" }, back: { kind: "paper" } }, ...PAGES.map((_, i) => ({ front: { kind: "page", index: i } as Face, back: { kind: "paper" } as Face })), { front: { kind: "back" }, back: { kind: "paper" } }];
   }
   const faces: Face[] = [{ kind: "cover" }, ...PAGES.map((_, i) => ({ kind: "page", index: i }) as Face), { kind: "back" }];
   const out: { front: Face; back: Face }[] = [];
@@ -78,14 +79,15 @@ function FaceContent({ face, side, sizes }: { face: Face; side: "front" | "back"
   }
   if (face.kind === "back") {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-5 bg-[radial-gradient(ellipse_at_center,#1d2a1a_0%,#0f170e_70%,#080c07_100%)] p-6 text-center">
-        <div className="absolute inset-3 rounded-sm border border-[#d9b36a]/40" aria-hidden />
-        <>
-          <p className="font-display text-2xl italic text-[#e9cf94]">{site.motto}</p>
-          <p className="text-sm text-[#e9cf94]/80">Thank you, visit again.</p>
-          <p className="text-xs text-[#e9cf94]/60">{site.contact.phoneDisplay}</p>
-        </>
-      </div>
+      <Image
+        src={backCover}
+        alt={`${site.name} menu: back cover with address, opening hours, phone numbers and payments`}
+        fill
+        sizes={sizes}
+        loading="eager"
+        className="select-none object-cover"
+        draggable={false}
+      />
     );
   }
   // The plain back of a sheet: warm paper with a faint gradient toward the spine
