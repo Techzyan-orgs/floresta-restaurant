@@ -77,6 +77,16 @@ describe("buildBillHtml", () => {
     expect(html).toContain("PAID · ");
     expect(html).toContain("Prices include applicable taxes.");
   });
+
+  it("prints a UPI QR for the amount due only on an unpaid bill with a UPI ID", () => {
+    const html = buildBillHtml(order, { upiVpa: "floresta@okaxis" });
+    expect(html).toContain("Scan to pay");
+    expect(html).toContain("UPI payment QR");
+    expect(html).toContain("floresta@okaxis");
+    expect(buildBillHtml(order)).not.toContain("Scan to pay");
+    expect(buildBillHtml({ ...order, payment_status: "paid" }, { upiVpa: "floresta@okaxis" })).not.toContain("Scan to pay");
+    expect(buildBillHtml({ ...order, status: "cancelled" }, { upiVpa: "floresta@okaxis" })).not.toContain("Scan to pay");
+  });
 });
 
 describe("tax-inclusive GST (migration 0023)", () => {

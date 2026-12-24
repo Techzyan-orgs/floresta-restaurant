@@ -332,7 +332,6 @@ function NewOrderForm({ onClose, onCreated, onOrderChanged, edit }: { onClose: (
     if (!lines.length) return setError(t("no.errNoDish"));
     if (digits && !/^[6-9]\d{9}$/.test(digits.slice(-10))) return setError(t("no.errPhone"));
     if (type === "delivery" && !digits) return setError(t("no.errDeliveryPhone"));
-    if (type === "delivery" && address.trim().length < 5) return setError(t("no.errAddress"));
     if (discType !== "none" && (discNum <= 0 || (discType === "percentage" && discNum > 100))) return setError(t("no.errDiscount"));
     if (discType !== "none" && !discReason.trim()) return setError(t("no.errDiscountReason"));
     for (const c of charges) {
@@ -570,7 +569,7 @@ function NewOrderForm({ onClose, onCreated, onOrderChanged, edit }: { onClose: (
               </label>
               {type === "delivery" && (
                 <label className="col-span-2 block text-xs font-semibold text-ink-muted">
-                  {t("no.deliveryAddress")}
+                  {t("no.deliveryAddress")} <span className="font-normal text-ink-subtle">{t("no.optionalParen")}</span>
                   <textarea value={address} onChange={(e) => setAddress(e.target.value)} maxLength={300} rows={2} className={cn(inputClass, "mt-1 resize-none")} />
                 </label>
               )}

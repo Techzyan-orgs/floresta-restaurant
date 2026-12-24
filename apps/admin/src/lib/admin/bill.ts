@@ -1,5 +1,7 @@
 import { site } from "@shared/config/site";
 import { formatINR } from "@shared/lib/format";
+import { qrPath } from "@shared/lib/qr";
+import { upiPayLink } from "@shared/lib/upi";
 import { RESTAURANT_SAC, gstState, isGstin, quantityLabel, type GstBreakdown, type StoredCharge } from "./billing";
 import type { DailyClose } from "./reports";
 import { PAYMENT_MODE_LABEL, orderTypeLabel, paymentProgress, type CreditNoteRow, type OrderRow } from "./types";
@@ -23,7 +25,8 @@ const BILL_STYLE = `<style>
   table.items th, table.items td { overflow-wrap: anywhere; }
   table.items th + th, table.items td + td { padding-left: 1.5mm; }
   th { white-space: nowrap; }
-  tr, .stamp, h1 { break-inside: avoid; page-break-inside: avoid; }
+  tr, .stamp, h1, .payqr { break-inside: avoid; page-break-inside: avoid; }
+  .payqr { margin-top: 8px; }
   img { max-width: 100%; }
   h1 { font-size: 18px; margin: 0; text-align: center; letter-spacing: .05em; }
   .ctr { text-align: center; } .m { color: #444; } .small { font-size: 10.5px; }
@@ -62,7 +65,19 @@ const supplierGstin = (given: string | null | undefined) => {
  * Without a valid supplier GSTIN it is never titled a tax invoice (or bill of supply):
  * it prints as a plain bill with its number.
  */
-export function buildBillHtml(order: OrderRow, opts: { printedAt?: Date; gstin?: string | null } = {}): string {
+/**
+ * "Scan to pay" on an unpaid bill: a UPI QR for the amount still due, as on the portal's
+ * Payment QR (same link, payee and note). Empty when the order is paid, cancelled, has
+ * nothing due, or no UPI ID is saved.
+ */
+function payQrHtml(order: OrderRow, upiVpa: string | null | undefined, due: number): string {
+  const vpa = upiVpa?.trim();
+  if (!vpa || order.status === "cancelled" || order.payment_status !== "unpaid" || !(due > 0)) return "";
+  const { size, path } = qrPath(upiPayLink({ vpa, payee: site.name, amount: due, note: `Order ${order.order_ref}` }));
+  return `<div class="ctr payqr"><div><b>Scan to pay ${esc(formatINR(due))}</b></div><svg role="img" aria-label="UPI payment QR" viewBox="0 0 ${size} ${size}" width="150" height="150" shape-rendering="crispEdges" style="display:block;margin:4px auto;background:#fff"><path d="${path}" fill="#000"/></svg><div class="small">Any UPI app · ${esc(vpa)}</div></div>`;
+}
+
+export function buildBillHtml(order: OrderRow, opts: { printedAt?: Date; gstin?: string | null; upiVpa?: string | null } = {}): string {
   const a = (order.attributes ?? {}) as NonNullable<OrderRow["attributes"]>;
   const gst = a.gst as GstBreakdown | undefined;
   const charges = (a.extra_charges ?? []) as StoredCharge[];
@@ -155,6 +170,7 @@ ${BILL_STYLE}</head>
   <div class="ctr">
     <span class="stamp">${paid ? `PAID · ${esc(PAYMENT_MODE_LABEL[order.payment_mode])}` : order.payment_status === "refunded" ? "REFUNDED" : progress.partial ? "PART PAID" : "PAYMENT DUE"}</span>
   </div>
+  ${payQrHtml(order, opts.upiVpa, progress.due)}
   ${gst?.inclusive ? `<div class="ctr small m" style="margin-top:6px">Prices include GST.</div>` : gst || Number(order.tax_amount) > 0 ? "" : `<div class="ctr small m" style="margin-top:6px">Prices include applicable taxes.</div>`}
   <hr>
   ${issued ? `<div class="ctr small m">Computer-generated ${docTitle.toLowerCase()}.</div>` : ""}
@@ -223,8 +239,8 @@ function openAndPrint(html: string): boolean {
 export const printCreditNote = (order: OrderRow, note: CreditNoteRow, gstin?: string | null) => openAndPrint(buildCreditNoteHtml(order, note, { gstin }));
 
 /** Opens the bill in a new tab and shows the print dialog. Returns false if the browser blocked the tab. */
-export function printBill(order: OrderRow, gstin?: string | null): boolean {
-  return openAndPrint(buildBillHtml(order, { gstin }));
+export function printBill(order: OrderRow, gstin?: string | null, upiVpa?: string | null): boolean {
+  return openAndPrint(buildBillHtml(order, { gstin, upiVpa }));
 }
 
 // ---------------------------------------------------------------------------

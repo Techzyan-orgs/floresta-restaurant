@@ -1,7 +1,7 @@
 "use client";
 
-import qrcode from "qrcode-generator";
 import { useMemo } from "react";
+import { qrPath } from "@shared/lib/qr";
 
 /**
  * A UPI payment link as a QR code, drawn here in the browser (no outside QR service sees
@@ -10,15 +10,7 @@ import { useMemo } from "react";
  * zone, whatever the site theme, so every scanner reads it.
  */
 export function UpiQr({ link, label, size = 208 }: { link: string; label: string; size?: number }) {
-  const { count, path } = useMemo(() => {
-    const qr = qrcode(0, "M");
-    qr.addData(link, "Byte");
-    qr.make();
-    const n = qr.getModuleCount();
-    let d = "";
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + 4} ${r + 4}h1v1h-1z`;
-    return { count: n + 8, path: d };
-  }, [link]);
+  const { size: count, path } = useMemo(() => qrPath(link), [link]);
   return (
     <svg
       role="img"
