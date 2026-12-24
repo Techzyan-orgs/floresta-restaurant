@@ -32,15 +32,20 @@ const primary =
 // -----------------------------------------------------------------------------
 // Generate bill
 // -----------------------------------------------------------------------------
-export function GenerateBillModal({ order, onClose, onIssued }: { order: OrderRow | null; onClose: () => void; onIssued: (invoiceNo: string, order: OrderRow) => void }) {
+/**
+ * `business`: offer the business-customer (GSTIN) section (outlets with GST documents).
+ * `afterPaid`: opened right after a payment was recorded, so say so; "Not now" leaves the
+ * order without a bill, as before.
+ */
+export function GenerateBillModal({ order, onClose, onIssued, business = true, afterPaid = false }: { order: OrderRow | null; onClose: () => void; onIssued: (invoiceNo: string, order: OrderRow) => void; business?: boolean; afterPaid?: boolean }) {
   return (
     <Modal open={!!order} onClose={onClose} labelledBy="gen-bill-title" size="lg">
-      {order && <GenerateBill key={order.id} order={order} onClose={onClose} onIssued={onIssued} />}
+      {order && <GenerateBill key={order.id} order={order} onClose={onClose} onIssued={onIssued} business={business} afterPaid={afterPaid} />}
     </Modal>
   );
 }
 
-function GenerateBill({ order, onClose, onIssued }: { order: OrderRow; onClose: () => void; onIssued: (invoiceNo: string, order: OrderRow) => void }) {
+function GenerateBill({ order, onClose, onIssued, business, afterPaid }: { order: OrderRow; onClose: () => void; onIssued: (invoiceNo: string, order: OrderRow) => void; business: boolean; afterPaid: boolean }) {
   const t = useT();
   const existing = order.attributes?.buyer;
   const hold = useOrderHold(order, "bill");
@@ -52,13 +57,13 @@ function GenerateBill({ order, onClose, onIssued }: { order: OrderRow; onClose: 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    const filled = asBusiness && (buyer.name.trim() || buyer.gstin.trim() || buyer.address.trim());
+    const filled = business && asBusiness && (buyer.name.trim() || buyer.gstin.trim() || buyer.address.trim());
     if (filled && buyer.gstin.trim() && !isGstin(buyer.gstin)) return setError(t("co.errGstin"));
     if (filled && buyer.name.trim().length < 2) return setError(t("co.errBusiness"));
     setBusy(true);
     try {
       const want = filled ? { name: buyer.name.trim(), gstin: buyer.gstin.trim().toUpperCase(), address: buyer.address.trim() } : null;
-      if (want || existing) await apiPost("orders/buyer", { orderId: order.id, buyer: want });
+      if (business && (want || existing)) await apiPost("orders/buyer", { orderId: order.id, buyer: want });
       const r = await apiPost<{ invoice_no: string }>("orders/invoice", { orderId: order.id });
       onIssued(r.invoice_no, order);
       onClose();
@@ -79,6 +84,8 @@ function GenerateBill({ order, onClose, onIssued }: { order: OrderRow; onClose: 
           {t("gb.body", { customer: customerLabel(t, order), total: formatINR(Number(order.total)) })}
         </p>
       </div>
+      {afterPaid && <Notice tone="info">{t("gb.afterPaid")}</Notice>}
+      {business && (
       <div>
         <label className="flex items-center gap-2 text-sm font-semibold text-ink">
           <input type="checkbox" checked={asBusiness} onChange={(e) => setAsBusiness(e.target.checked)} className="size-4 accent-(--brand)" />
@@ -100,6 +107,7 @@ function GenerateBill({ order, onClose, onIssued }: { order: OrderRow; onClose: 
           </div>
         )}
       </div>
+      )}
       <OrderHoldNotice hold={hold} />
       {error && <Notice tone="error">{error}</Notice>}
       <div className="flex flex-col gap-2 sm:flex-row-reverse">

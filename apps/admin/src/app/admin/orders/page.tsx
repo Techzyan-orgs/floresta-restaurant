@@ -166,6 +166,8 @@ export default function OrdersPage() {
   const [customOpen, setCustomOpen] = useState(false);
   const [paymentsFor, setPaymentsFor] = useState<OrderRow | null>(null);
   const [billFor, setBillFor] = useState<OrderRow | null>(null);
+  // The bill window opened by a full payment (not the Generate bill button)
+  const [billAfterPaid, setBillAfterPaid] = useState(false);
   const [creditFor, setCreditFor] = useState<OrderRow | null>(null);
   const [gstr1Open, setGstr1Open] = useState(false);
   const [dayCloseOpen, setDayCloseOpen] = useState(false);
@@ -387,7 +389,10 @@ export default function OrdersPage() {
   // Issues the tax-invoice number (bills on demand, migration 0023)
   async function generateBill(order: OrderRow) {
     // With migration 0025 the bill can go to a business (GSTIN): ask first
-    if (billing.gstDocs) return setBillFor(order);
+    if (billing.gstDocs) {
+      setBillAfterPaid(false);
+      return setBillFor(order);
+    }
     setBusyId(order.id);
     setError(null);
     try {
@@ -469,6 +474,11 @@ export default function OrdersPage() {
     // The payment moved the version: complete without the check
     if (complete) await setStatus({ ...order, payment_status: full ? "paid" : order.payment_status, payment_mode: method, version: undefined }, "completed", { confirmedUnpaid: true });
     else void load();
+    // Fully paid and still no bill (bills on demand): offer to generate it now, never on its own
+    if (full && canGenerateBill(order)) {
+      setBillAfterPaid(true);
+      setBillFor({ ...order, payment_status: "paid", payment_mode: method, version: undefined });
+    }
   }
 
   async function setPayment(
@@ -586,6 +596,8 @@ export default function OrdersPage() {
       <GenerateBillModal
         order={billFor}
         onClose={() => setBillFor(null)}
+        business={billing.gstDocs}
+        afterPaid={billAfterPaid}
         onIssued={(no, o) => {
           setIssued(t("orders.invoiceIssuedShort", { no, ref: o.order_ref }));
           void load();

@@ -6,6 +6,7 @@ export const en = {
   "gb.body": "{customer} · {total}. This issues the next invoice number. After that the bill can't be changed; corrections need a credit note.",
   "gb.businessHint": "Only when the customer asks for their company on the bill, for example to claim input tax credit.",
   "gb.notNow": "Not now",
+  "gb.afterPaid": "Payment recorded. Generate the bill now? Once generated, the order can't be edited, and changes need a credit note.",
 
   "cn.errAmount": "Enter the amount to credit, or leave it empty for the whole remaining bill.",
   "cn.errTooMuch": "At most {amount} can still be credited.",
@@ -57,6 +58,7 @@ export const bn: Dict<typeof en> = {
   "gb.body": "{customer} · {total}। এতে পরের ইনভয়েস নম্বর দেওয়া হবে। তারপর বিল আর বদলানো যাবে না; ভুল শোধরাতে ক্রেডিট নোট লাগবে।",
   "gb.businessHint": "শুধু কাস্টমার বিলে তাঁর কোম্পানির নাম চাইলে, যেমন ইনপুট ট্যাক্স ক্রেডিট নেওয়ার জন্য।",
   "gb.notNow": "এখন নয়",
+  "gb.afterPaid": "পেমেন্ট নেওয়া হয়েছে। এখনই বিল তৈরি করবেন? বিল তৈরি হলে অর্ডার আর বদলানো যাবে না, বদলাতে ক্রেডিট নোট লাগবে।",
 
   "cn.errAmount": "কত টাকার ক্রেডিট লিখুন, নয়তো বাকি পুরো বিলের জন্য খালি রাখুন।",
   "cn.errTooMuch": "আর বড়জোর {amount} ক্রেডিট করা যাবে।",
@@ -108,6 +110,7 @@ export const hi: Dict<typeof en> = {
   "gb.body": "{customer} · {total}। इससे अगला इनवॉइस नंबर जारी होगा। उसके बाद बिल नहीं बदला जा सकता; सुधार के लिए क्रेडिट नोट चाहिए।",
   "gb.businessHint": "सिर्फ़ तब जब ग्राहक बिल पर अपनी कंपनी का नाम माँगे, जैसे इनपुट टैक्स क्रेडिट लेने के लिए।",
   "gb.notNow": "अभी नहीं",
+  "gb.afterPaid": "पेमेंट हो गया। अभी बिल बनाएँ? बिल बनने के बाद ऑर्डर बदला नहीं जा सकता, बदलाव के लिए क्रेडिट नोट लगेगा।",
 
   "cn.errAmount": "क्रेडिट की रकम डालें, या बाकी पूरे बिल के लिए खाली छोड़ दें।",
   "cn.errTooMuch": "अब ज़्यादा से ज़्यादा {amount} क्रेडिट हो सकता है।",
