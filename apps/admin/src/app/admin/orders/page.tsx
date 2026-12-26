@@ -139,7 +139,7 @@ const itemsSummary = (o: OrderRow) =>
 
 /** Live orders console (Spicy Garden /admin/orders): realtime list, status workflow, payments. */
 export default function OrdersPage() {
-  const { workflow, orderVersion, isManager, refreshCounts, billing, branchSettings } = useAdmin();
+  const { workflow, orderVersion, isManager, refreshCounts, billing } = useAdmin();
   const t = useT();
   const [truncated, setTruncated] = useState(false);
   const [tab, setTab] = useState<Tab>("active");
@@ -341,7 +341,7 @@ export default function OrdersPage() {
   const showKot = (o: OrderRow) => o.status !== "cancelled" && o.order_type !== "custom" && (o.order_items?.length ?? 0) > 0;
 
   function print(order: OrderRow) {
-    if (!printBill(order, billing.supplierGstin, branchSettings.upi_vpa))
+    if (!printBill(order, billing.supplierGstin))
       setError(t("orders.popupBill"));
   }
 
